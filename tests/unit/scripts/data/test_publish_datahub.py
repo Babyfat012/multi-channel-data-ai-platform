@@ -8,15 +8,20 @@ from spark_jobs.lib.assertion_result import contract_schema_urn
 from spark_jobs.lib.data_contracts.registry import Registry
 
 
-def test_cdc_lineage_follows_flink_and_the_nightly_gate():
-    """dp1_cdc is gone: Flink writes the v2 table, dp_nightly only checks it; the v1 table stays as history."""
+def test_walmart_lineage_runs_through_cdc():
+    """Flink writes the change events; dp1_walmart_cdc checks them and builds Walmart's Bronze table from them."""
     jobs = publisher.job_map()
     assert "dp1_cdc" not in jobs
     assert jobs["lakehouse-bronze-streams"]["walmart_cdc_to_bronze"] == (
         [publisher.KAFKA_WALMART_CDC],
         [publisher.CDC],
     )
-    assert jobs["dp_nightly"]["check_walmart_cdc_complete"] == ([publisher.CDC], [])
+    assert jobs["dp1_walmart_cdc"] == {
+        "check_walmart_cdc_complete": ([publisher.CDC], []),
+        "apply_walmart_changes": ([publisher.CDC], ["lakehouse.bronze.walmart_orders"]),
+    }
+    assert not any("walmart" in task for task in jobs["dp1_bronze"])
+    assert jobs["dp2_silver"]["ingest_walmart_silver"][0] == ["lakehouse.bronze.walmart_orders"]
     assert publisher.FLOW_PLATFORM["lakehouse-bronze-streams"] == "flink"
     assert publisher.CDC_LEGACY in publisher.DATASETS
     assert "legacy" in publisher.description(publisher.CDC_LEGACY, "iceberg")
@@ -54,6 +59,12 @@ def test_one_contract_per_channel_on_its_bronze_table():
     assert shopee["schema_assertion"] == contract_schema_urn("shopee")
     assert shopee["quality_assertions"] == ["urn:li:assertion:platform-dp1_bronze-validate_shopee"]
     assert "anyOf" not in shopee["json_schema"]
+    assert items["walmart"]["dataset"] == (
+        "urn:li:dataset:(urn:li:dataPlatform:iceberg,lakehouse.bronze.walmart_orders,PROD)"
+    )
+    assert items["walmart"]["quality_assertions"] == [
+        "urn:li:assertion:platform-dp1_walmart_cdc-apply_walmart_changes"
+    ]
 
 
 def test_amazon_contract_accepts_both_active_shapes():

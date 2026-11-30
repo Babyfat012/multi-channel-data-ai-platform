@@ -14,7 +14,7 @@ Pipeline A checks contracts on Bronze (diagram: nightly lakehouse, first step "C
 | Decision | Choice and why |
 |---|---|
 | What is required | Only what the Silver job needs for a correct row (keys, times, status, currency, SKU, quantity, price, discount). Fields Silver reads but tolerates as NULL are typed, not required. Fields Silver never reads are not in the contract, even if every sample row has them (`infer_schema` would wrongly require e.g. `IsBusinessOrder`). |
-| Where | In the dp1 validate tasks, on Bronze, inside the aggregation they already run: no extra pass over the data. Bronze keeps the raw rows as evidence; dp2 Silver runs only after dp1 succeeds. |
+| Where | In the dp1 validate tasks, on Bronze, inside the aggregation they already run: no extra pass over the data. Bronze keeps the raw rows as evidence; dp2 Silver runs only after dp1 succeeds. Walmart: in `dp1_walmart_cdc.apply_walmart_changes`, on the rows rebuilt from CDC and **before** they are written, so a violation leaves `bronze.walmart_orders` at its last good version ([CDC](cdc.md#nightly-check-then-apply)). |
 | On a violation | The task fails with the count and up to 5 distinct reasons (`reason shape missing-path`). No quarantine: dp2 Silver re-reads all of Bronze. |
 | Amazon's two shapes | `amazon/1` (PascalCase) and `amazon/2` (2026 camelCase), told apart by the root id as Silver's `split_by_form` does. A row with neither is `unregistered_schema`; before, Silver dropped it silently. |
 

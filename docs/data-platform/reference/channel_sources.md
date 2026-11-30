@@ -107,19 +107,20 @@ Adjustment from the old design: Walmart has both webhooks and polling. Using pol
 **a) The Walmart data path.** Walmart data goes through three hops, each held by a different party. Telling the three hops apart is what tells you where the real "source" is.
 
 ```
-  JSONL files                PostgreSQL                  Spark                  Bronze
-  /data/raw/pg-load/         walmart.orders              (read via JDBC)        raw_walmart_orders
-  walmart.orders/            (another department's DB)                          (lakehouse.bronze,
-  export_date=*/             purchase_order_id,                                 Iceberg)
-  part-*.jsonl               raw_payload JSONB, fetched_at
+  JSONL files                PostgreSQL                  Debezium → Kafka           Bronze
+  /data/raw/pg-load/         walmart.orders              → Flink                    walmart_order_changes
+  walmart.orders/            (another department's DB)   (reads the WAL)            → walmart_orders
+  export_date=*/             purchase_order_id,                                     (lakehouse.bronze,
+  part-*.jsonl               raw_payload JSONB, fetched_at                          Iceberg)
 
-        └───── hop ① ─────►┘         └───── hop ② ─────►┘        └───── hop ③ ─────►┘
-        generator load-postgres      Spark reads, read-only     Spark writes to Iceberg
+        └───── hop ① ─────►┘         └───── hop ② ─────►┘           └───── hop ③ ─────►┘
+        generator load-postgres      Debezium reads the WAL,       Flink appends each event;
+                                     never queries the table       Airflow applies them nightly
 ```
 
-- **Hop ①** — `generator load-postgres` loads the JSONL files into the table `walmart.orders`. This loads data into another department's DB and runs only once when building the source.
-- **Hop ②** — Spark reads `walmart.orders` via JDBC. The data team **only reads**; it does not own or modify the table.
-- **Hop ③** — Spark writes the Bronze table `raw_walmart_orders` on Iceberg. This is what the system owns.
+- **Hop ①** — `generator load-postgres` loads the JSONL files into the table `walmart.orders` once; afterwards `load-postgres --append-day` adds one export day at a time, playing the other department's system writing new pulls.
+- **Hop ②** — Debezium reads the table's change log (WAL) and publishes every committed change to Kafka. The data team **only reads**; it does not own or modify the table, and no pipeline task queries it.
+- **Hop ③** — Flink appends every change event to `bronze.walmart_order_changes`; the nightly DAG `dp1_walmart_cdc` rebuilds the rows the source holds now in `bronze.walmart_orders`. This is what the system owns ([CDC](cdc.md)).
 
 **b) Which hop is the real source, and why.** The real source is **`walmart.orders` in PostgreSQL** — the boundary sits right between hop ① and hop ②. Reason: PostgreSQL is **another department's DB**; the data team **does not own** it and **only reads** from it. The JSONL files are just the vehicle for loading that DB. Since it does not own the DB, the data team cannot change how the source stores data, so **the trust boundary stops at PostgreSQL**, not at the JSONL files.
 

@@ -1,8 +1,19 @@
 """Configure logical CDC for the simulated Walmart source and register Debezium.
 
-Run after ``docker compose --profile cdc up -d debezium-connect``. The connector
-uses ``snapshot.mode=no_data``: the existing large source table is already in
-Bronze through DP1, so this path captures only commits made after registration.
+CDC is the only path from ``walmart.orders`` into the lakehouse, so the connector uses
+``snapshot.mode=initial``: it first emits every existing row (op ``r``), then streams each
+commit, with no gap and no overlap between the two. Kafka keeps events for 7 days (broker
+default); Bronze keeps them for good, and a new snapshot is the way to rebuild from scratch.
+
+Start, or rebuild from scratch (``--reset`` deletes the connector, its replication slot and
+the topic, so the next registration starts a new topic incarnation with a full snapshot):
+
+    python -m data_generator load-postgres --source <root> --dsn <dsn> --sample-days 2
+    python scripts/data/setup_order_snapshots_debezium.py --env-file .env [--reset]
+    FRESH=1 python3 -m scripts.data.run_bronze_stream_jobs
+
+The Flink deploy comes last and with FRESH=1, so it reads the new topic from offset 0. After
+this, add data only with ``load-postgres --append-day``: a full reload TRUNCATEs the table.
 """
 
 from __future__ import annotations
@@ -11,6 +22,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -20,6 +32,7 @@ from confluent_kafka.admin import AdminClient, NewTopic
 
 CONNECTOR_NAME = "platform-walmart-orders"
 TOPIC = "platform_cdc.walmart.orders"
+SLOT = "platform_walmart_orders"
 
 
 def load_settings(path: Path) -> dict[str, str]:
@@ -41,19 +54,63 @@ def load_settings(path: Path) -> dict[str, str]:
     return values
 
 
+def connect_postgres(settings: dict[str, str]) -> psycopg.Connection:
+    """Autocommit connection to the source database from the host."""
+    return psycopg.connect(
+        host="127.0.0.1",
+        port=int(settings.get("POSTGRES_PORT", "5432")),
+        dbname=settings["POSTGRES_DB"],
+        user=settings["POSTGRES_USER"],
+        password=settings["POSTGRES_PASSWORD"],
+        autocommit=True,
+    )
+
+
+def connect_url(settings: dict[str, str]) -> str:
+    """Kafka Connect REST URL of the connector."""
+    return f"http://127.0.0.1:{settings.get('DEBEZIUM_PORT', '8084')}/connectors/{CONNECTOR_NAME}"
+
+
+def reset(settings: dict[str, str]) -> None:
+    """Delete connector, replication slot and topic; each step is skipped if already gone."""
+    try:
+        urllib.request.urlopen(
+            urllib.request.Request(connect_url(settings), method="DELETE"), timeout=30
+        )
+        print(f"Debezium: deleted connector {CONNECTOR_NAME}")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise
+    with connect_postgres(settings) as conn, conn.cursor() as cur:
+        for _ in range(30):  # the slot stays active for a moment after the connector stops
+            cur.execute("SELECT active FROM pg_replication_slots WHERE slot_name = %s", (SLOT,))
+            row = cur.fetchone()
+            if row is None:
+                break
+            if not row[0]:
+                cur.execute("SELECT pg_drop_replication_slot(%s)", (SLOT,))
+                print(f"PostgreSQL: dropped replication slot {SLOT}")
+                break
+            time.sleep(2)
+        else:
+            raise RuntimeError(f"Replication slot {SLOT} is still in use after 60 s")
+    admin = AdminClient({"bootstrap.servers": f"127.0.0.1:{settings.get('KAFKA_PORT', '9094')}"})
+    try:
+        admin.delete_topics([TOPIC])[TOPIC].result(timeout=30)
+        print(f"Kafka: deleted topic {TOPIC}")
+    except Exception as exc:
+        if "UNKNOWN_TOPIC_OR_PART" not in str(exc):
+            raise
+    for _ in range(30):  # deletion is asynchronous; creating too early fails
+        if TOPIC not in admin.list_topics(timeout=10).topics:
+            return
+        time.sleep(1)
+    raise RuntimeError(f"Kafka topic {TOPIC} still exists after 30 s")
+
+
 def configure_postgres(settings: dict[str, str]) -> None:
     """Enable logical replication and prepare the publication source table."""
-    with (
-        psycopg.connect(
-            host="127.0.0.1",
-            port=int(settings.get("POSTGRES_PORT", "5432")),
-            dbname=settings["POSTGRES_DB"],
-            user=settings["POSTGRES_USER"],
-            password=settings["POSTGRES_PASSWORD"],
-            autocommit=True,
-        ) as conn,
-        conn.cursor() as cur,
-    ):
+    with connect_postgres(settings) as conn, conn.cursor() as cur:
         cur.execute("SHOW wal_level")
         wal_level = cur.fetchone()[0]
         if wal_level != "logical":
@@ -105,17 +162,17 @@ def register_connector(settings: dict[str, str]) -> None:
         "topic.prefix": "platform_cdc",
         "table.include.list": "walmart.orders",
         "plugin.name": "pgoutput",
-        "slot.name": "platform_walmart_orders",
+        "slot.name": SLOT,
         "publication.name": "platform_walmart_orders",
         "publication.autocreate.mode": "disabled",
-        "snapshot.mode": "no_data",
+        "snapshot.mode": "initial",
         "tombstones.on.delete": "false",
         "key.converter": "org.apache.kafka.connect.json.JsonConverter",
         "key.converter.schemas.enable": "false",
         "value.converter": "org.apache.kafka.connect.json.JsonConverter",
         "value.converter.schemas.enable": "false",
     }
-    url = f"http://127.0.0.1:{settings.get('DEBEZIUM_PORT', '8084')}/connectors/{CONNECTOR_NAME}/config"
+    url = f"{connect_url(settings)}/config"
     request = urllib.request.Request(
         url,
         data=json.dumps(config).encode("utf-8"),
@@ -137,8 +194,15 @@ def main() -> int:
     """Configure PostgreSQL, Kafka topic, and the Debezium connector."""
     parser = argparse.ArgumentParser(description="Set up CDC for walmart.orders")
     parser.add_argument("--env-file", type=Path, default=Path(".env"))
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Delete connector, slot and topic first, so the registration takes a new full snapshot",
+    )
     args = parser.parse_args()
     settings = load_settings(args.env_file)
+    if args.reset:
+        reset(settings)
     configure_postgres(settings)
     configure_topic(settings)
     register_connector(settings)

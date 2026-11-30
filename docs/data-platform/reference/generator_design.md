@@ -161,7 +161,7 @@ Each source matches official documentation. Fields with "Medium" or "Low" confid
 
 Notes:
 - Amazon has 4 sources with different formats, so Silver must join them by `order-id`.
-- Bronze has two ingest styles: reading files from MinIO and reading over JDBC from PostgreSQL.
+- Bronze has two ingest styles: reading files from MinIO, and capturing PostgreSQL changes with Debezium CDC (Walmart: never queried directly, see [CDC](cdc.md)).
 - A detail kept as documented to force the status-mapping layer to handle it: TikTok Shop uses `CANCELLED` in the API but `CANCEL` in webhooks.
 
 ## 7. Reference data

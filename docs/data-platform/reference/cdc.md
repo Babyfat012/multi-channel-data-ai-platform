@@ -1,73 +1,126 @@
 # Debezium CDC for the Walmart source
 
-The source `walmart.orders` simulates the database of another department. DP1 currently
-reads this table in batches. Debezium reads the PostgreSQL WAL and writes each committed
-change to the Kafka topic `platform_cdc.walmart.orders` for the CDC Bronze stage to process.
+The source `walmart.orders` simulates the order database of another department. CDC is the **only** path from it
+into the lakehouse: the pipeline never queries that database. Debezium reads the PostgreSQL WAL and writes each
+committed change to the Kafka topic `platform_cdc.walmart.orders`; Flink appends every event to Bronze; a nightly
+Airflow DAG checks the events are complete and turns them into the rows the source table holds now.
+
+```text
+walmart.orders ─WAL→ Debezium ─→ Kafka (1 partition) ─→ Flink ─→ bronze.walmart_order_changes   (every event, once)
+                                                                        │  dp1_walmart_cdc, nightly
+                                                                        ▼
+                     check_walmart_cdc_complete → apply_walmart_changes ─→ bronze.walmart_orders ─→ Silver
+```
 
 ## Configuration
 
 - PostgreSQL runs with `wal_level=logical`; the table `walmart.orders` uses
   `REPLICA IDENTITY FULL` because it has no primary key, so that update/delete events carry
-  the old data.
+  the old row.
 - The publication includes only `walmart.orders`; the connector uses the slot
   `platform_walmart_orders` and `pgoutput`.
-- The connector uses `snapshot.mode=no_data`: historical data already went through DP1 Batch,
-  and this branch only receives changes made after registration. To run CDC from
-  scratch on a new source, choose a different snapshot mode or load history separately.
-- The topic has one partition to preserve the change order of the demo record; the source table
-  has no primary key, so the default Kafka key may be empty.
+- The connector uses `snapshot.mode=initial`: it first emits every existing row (op `r`), then streams each commit,
+  with no gap and no overlap between the two. Without the snapshot, Bronze would hold only the changes made after
+  registration and could not replace a full copy of the table.
+- The topic has **one partition**. Rows have no key, so Debezium gives them no partition affinity; across partitions
+  a delete could be committed before its insert. Both setup scripts create the topic with one partition, and the
+  apply job refuses a topic with more.
+- Kafka keeps events for 7 days (broker default). Bronze keeps them for good; to rebuild from scratch, take a new
+  snapshot (`--reset`, below).
 - Kafka Connect keeps configuration and offsets in three dedicated internal topics. The REST port
   from the host defaults to 8084.
 
 Designed following the [PostgreSQL connector guide](https://debezium.io/documentation/reference/3.4/connectors/postgresql.html)
 and [Kafka Connect in Docker](https://debezium.io/documentation/reference/3.4/tutorial.html).
 
+## Bronze: every change event
+
+The always-on Flink job `lakehouse-bronze-streams`
+([`flink_jobs/lakehouse/bronze_streams.sql`](../../../flink_jobs/lakehouse/bronze_streams.sql)) writes every non-null
+change event into `bronze.walmart_order_changes`: the Debezium JSON as received, plus Kafka topic/partition/offset,
+operation, order ID, LSN and `source_epoch` (Kafka cluster ID/topic UUID; a recreated topic restarts its offsets, so
+the epoch tells two incarnations apart). Kafka offsets and Iceberg commits both ride on the checkpoint (every
+minute), and a redeploy stops the job with a savepoint and resumes from it
+([`run_bronze_stream_jobs.py`](../../../scripts/data/run_bronze_stream_jobs.py)), so no offset is read twice or
+skipped.
+
+## Nightly: check, then apply
+
+[`dp1_walmart_cdc`](../../../dags/dp1_walmart_cdc.py) has two tasks:
+
+1. `check_walmart_cdc_complete` ([`validate_walmart_order_changes.py`](../../../spark_jobs/cdc/validate_walmart_order_changes.py))
+   captures Kafka's end offsets once, waits up to 10 minutes for Flink to commit that far, then compares Kafka with
+   Bronze by `(topic, partition, offset)` within the current epoch: same count, no missing, extra or duplicate
+   offset, identical payload, valid operation, order ID and LSN. Two retries, 10 minutes apart; each retry captures
+   new end offsets, so a retry never passes a partial copy.
+2. `apply_walmart_changes` ([`apply_walmart_order_changes.py`](../../../spark_jobs/cdc/apply_walmart_order_changes.py),
+   logic in [`walmart_changes.py`](../../../spark_jobs/lib/walmart_changes.py)) rebuilds the current rows. The source
+   has no key and may hold identical rows, so a row is identified by all its columns and counted: `c`/`r` add the
+   `after` row, `d` removes the `before` row, `u` does both. Rows with a positive count are the table.
+   Before writing it checks: the result is not empty, no row is removed more often than added (that would mean a
+   missing event), every row has its columns and a payload whose `purchaseOrderId` matches, and every payload
+   passes the Bronze data contract `sim-native-v1/walmart`. On any failure nothing is written.
+
+`bronze.walmart_orders` has the columns the earlier JDBC copy had (`purchase_order_id`, `raw_payload`, `fetched_at`,
+`export_date`, `source_table`, `ingested_at`, `run_id`), so the Silver job is unchanged.
+
+[`dp_nightly`](../../../dags/dp_nightly.py) triggers `dp1_walmart_cdc` first but **beside** the chain, not in front of
+it. If Flink lags or a check fails, `walmart_orders` keeps its last complete version (an Iceberg write is atomic),
+Silver builds from it, and the run still shows as failed so someone looks. One late source does not stop the other
+four Channels.
+
+The rebuild reads every event of the current epoch each night; when that gets slow, the next step is an
+incremental MERGE.
+
 ## Running
 
+Start, or rebuild from scratch, in this order:
+
 ```bash
+# 1. Source: a few days, loaded once with the full loader
+uv run python -m data_generator load-postgres --source <root> --dsn <dsn> --sample-days 2
+# 2. Debezium: --reset deletes connector, slot and topic, so registration takes a new full snapshot
 env -u POSTGRES_PASSWORD docker compose --profile cdc up -d debezium-connect kafka-ui
-.venv/bin/python scripts/data/setup_order_snapshots_debezium.py --env-file .env
-.venv/bin/python scripts/evidence/measure_order_snapshots_cdc.py --env-file .env
+.venv/bin/python scripts/data/setup_order_snapshots_debezium.py --env-file .env [--reset]
+# 3. Flink last, without the old savepoint: it would resume the new topic at the old offset
+FRESH=1 python3 -m scripts.data.run_bronze_stream_jobs
+# 4. Airflow
+python3 -m scripts.data.setup_airflow --stage dp1-cdc
+env -u POSTGRES_PASSWORD docker compose --profile airflow exec -T airflow airflow dags trigger dp1_walmart_cdc
 ```
 
-`scripts/data/setup_order_snapshots_debezium.py` checks the WAL, creates the publication/topic and registers the connector.
-`scripts/evidence/measure_order_snapshots_cdc.py` temporarily copies one source order with its own ID, commits three changes
-**insert → update → delete**, waits for each event to appear in Kafka and writes the
-commit → Kafka time to `out/cdc/probe-*.json`. After the delete, the source table returns to
-its original row count.
+After that, add data only with `load-postgres --append-day`: it INSERTs the next export day missing from the table,
+which Debezium emits as `c` events. The full loader TRUNCATEs the table, which would break the change stream.
 
-Once the topic has events, the always-on Flink job `lakehouse-bronze-streams`
-([`flink_jobs/lakehouse/bronze_streams.sql`](../../../flink_jobs/lakehouse/bronze_streams.sql)) writes every non-null
-change event into `raw_walmart_cdc_v2`, with the same columns as before. Kafka offsets and Iceberg commits both ride on
-the checkpoint (every minute), and a redeploy stops the job with a savepoint and resumes from it
-([`run_bronze_stream_jobs.py`](../../../scripts/data/run_bronze_stream_jobs.py)), so no offset is read twice or
-skipped. `source_epoch` is still the cluster ID/topic UUID. The first task of `dp_nightly`,
-`check_walmart_cdc_complete` ([`validate_walmart_order_changes.py`](../../../spark_jobs/cdc/validate_walmart_order_changes.py)),
-captures Kafka's end offsets, waits up to 10 minutes for Flink to commit that far, then checks missing/extra/duplicate
-rows, payload, change type, order ID and LSN; a failure stops the chain before Silver.
+`scripts/evidence/measure_order_snapshots_cdc.py` copies one source order under its own ID, commits **insert → update
+→ delete**, waits for each event to appear in Kafka and writes the commit → Kafka time to `out/cdc/probe-*.json`.
+After the delete, the source table is back to its original rows.
 
-**Before (until this change):** `dags/dp1_cdc.py` ran `spark_jobs/cdc/ingest_walmart_order_changes.py` (permalinks in
-[CDC v2 results](#cdc-v2-results)) every hour and the validator. The ingest read Kafka over an offset range frozen once
-per `run_id`, stored under `/opt/airflow/platform-control/cdc` in the Airflow driver volume. Both tasks used
-the same boundary, partition set and start-inclusive/end-exclusive offsets;
-a retry did not re-pin latest. V2 records `(source_epoch, topic, partition, offset)`,
-where the epoch is the cluster ID/topic UUID, and uses `read_committed`. The validator read
-exactly that range and checked missing/extra/duplicate rows, payload, change type, order ID and LSN.
+### Cutover check against the JDBC copy
 
-By default the updated setup selects the new **`raw_walmart_cdc_v2`** table;
-a legacy table without an epoch is rejected, with no automatic migration and no overwrite of the old proof.
-The results below were produced by that Spark path.
+[`compare_walmart_orders_with_jdbc.py`](../../../spark_jobs/cdc/compare_walmart_orders_with_jdbc.py) proves once that
+the CDC rebuild equals a JDBC copy of the same table: it compares the source columns as a multiset in both
+directions and prints `SAME ROWS` or `DIFFERENT`. The JDBC job
+([`ingest_walmart_order_snapshots.py`](../../../spark_jobs/bronze/ingest_walmart_order_snapshots.py)) stays in the repo
+for this check and for the Spark measurements in [spark.md](spark.md); no DAG runs it.
 
-The helper has unit regression tests, and **one successful
-Kafka–Spark–Iceberg v2 pass** has been run (section [CDC v2 results](#cdc-v2-results)).
-That pass covers only the normal path. A retry between the two tasks, a topic being
-recreated/reset, retention truncating offsets and a producer writing more while reading
-are **not yet tested**. Checking the UUID before/after is not a broker lock: admins must not
-recreate/reset the topic while a task is reading/writing. The branch is currently local PLAINTEXT,
-not a secured Kafka adapter for the cloud. The results from the "Run results" section
-onward are the **legacy** proof of the `raw_walmart_cdc` table.
+## Status
 
-## CDC v2 results
+The code and a Spark check of the apply logic ([`tests/spark/check_walmart_changes.py`](../../../tests/spark/check_walmart_changes.py):
+snapshot, duplicates, insert, update, delete, a missing insert and a mismatched payload) are in the repo. The full
+path (snapshot → Kafka → Flink → check → apply) and the cutover comparison **have not been run yet**. Everything below
+is the record of the earlier design.
+
+## History: the earlier CDC branch
+
+Until this change Walmart reached Bronze by a nightly JDBC copy, and CDC was a side branch: Debezium used
+`snapshot.mode=no_data` (only changes after registration), the events went to `raw_walmart_cdc` and later
+`raw_walmart_cdc_v2`, and no job read them. First an hourly DAG `dp1_cdc` ingested Kafka with Spark
+(`spark_jobs/cdc/ingest_walmart_order_changes.py`, permalinks below) over an offset range frozen once per `run_id`;
+then Flink took over the ingest and `dp_nightly` ran the completeness check first, stopping the whole chain when it
+failed although nothing downstream read the CDC table. The results below come from those designs.
+
+### CDC v2 results
 
 Rerun with the Spark code of that time (jobs `spark_jobs/cdc/ingest_walmart_order_changes.py`, `spark_jobs/cdc/validate_walmart_order_changes.py`, DAG `dp1_cdc`, setup selecting
 `raw_walmart_cdc_v2`). Kafka was recreated because the old container had been removed while freeing
@@ -108,19 +161,10 @@ env -u POSTGRES_PASSWORD python3 -m scripts.data.setup_airflow --stage dp1-cdc
 env -u POSTGRES_PASSWORD docker compose --profile airflow exec -T airflow airflow dags trigger dp1_cdc
 ```
 
-With the current code the last line is replaced by deploying the stream job once and running the gate:
-
-```bash
-docker compose build flink-jobmanager      # adds the Iceberg Flink runtime
-env -u POSTGRES_PASSWORD docker compose --profile stream --profile flink up -d --wait kafka flink-jobmanager flink-taskmanager
-python3 -m scripts.data.run_bronze_stream_jobs
-env -u POSTGRES_PASSWORD docker compose --profile airflow exec -T airflow airflow tasks test dp_nightly check_walmart_cdc_complete "$(date -u +%F)"
-```
-
 Evidence for **commit → Bronze** needs the completion time of the ingest task for the same
 probe; that time is not inferred from the commit → Kafka measurement.
 
-## Run results
+### Run results
 
 Connector `platform-walmart-orders` and task 0 are in state `RUNNING` on Debezium
 3.4.3.Final. Probe `CDC-DEMO-783bee6f9cad` produced exactly three events:
@@ -168,7 +212,7 @@ A Batch pass reading the whole table to detect three changes would have to exami
 CDC emits exactly three new messages. The once-a-day Batch schedule is a policy of
 the problem setup, so the 0–24 hour wait comes from the schedule, not from a SQL speed limit.
 
-## Confirmation in kafka-ui (rerun)
+### Confirmation in kafka-ui (rerun)
 
 The `kafka-ui` service (image `kafbat/kafka-ui:v1.5.0`, profile `cdc`, port 8085)
 shows the topic Debezium writes to directly, instead of only reading offset numbers with the CLI:
@@ -205,7 +249,7 @@ also the reason the probe always records the real offset instead of assuming it 
 The connector and task 0 are both `RUNNING` on Debezium 3.4.3.Final, stored in
 [`docs/evidence/debezium-connector-status.json`](../../evidence/debezium-connector-status.json).
 
-## On AWS
+### On AWS
 
 Debezium 3.4.3, PostgreSQL, Kafka, Airflow and Spark run with Compose on EC2 in Sydney; Bronze Iceberg writes to S3.
 Idea: capture the WAL to keep create/update/delete after the batch load, instead of rescanning the whole source table.

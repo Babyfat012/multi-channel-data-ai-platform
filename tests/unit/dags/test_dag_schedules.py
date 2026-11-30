@@ -1,7 +1,7 @@
 """Schedules from the system diagram, checked without Airflow in the venv (ast + source).
 
 nightly chain (paused on creation) → dp3_return_labels emits GOLD_LABELS → ml_feature_materialize;
-the nightly chain starts with the CDC gate (Flink streams CDC into Bronze, no hourly Airflow ingest).
+Walmart reaches Bronze through dp1_walmart_cdc, triggered beside the chain (Flink streams the change events).
 """
 
 from __future__ import annotations
@@ -61,11 +61,17 @@ def test_ml_refresh_waits_for_the_labels_dataset_from_one_shared_object():
     assert uris == ["platform_datasets.py"]
 
 
-def test_cdc_is_streamed_by_flink_and_gated_nightly():
-    """No hourly Airflow ingest: Flink writes CDC into Bronze; the nightly chain first checks it is complete."""
+def test_walmart_reaches_bronze_only_through_cdc_beside_the_nightly_chain():
+    """Flink streams the change events; dp1_walmart_cdc gates and applies them; nothing reads Walmart's database."""
     assert not (DAGS / "dp1_cdc.py").exists()
     assert "@@CDC_TABLE@@" in (DAGS.parent / "flink_jobs/lakehouse/bronze_streams.sql").read_text()
+    cdc = (DAGS / "dp1_walmart_cdc.py").read_text()
+    assert cdc.index("validate_walmart_order_changes.py") < cdc.index(
+        "apply_walmart_order_changes.py"
+    )
+    assert "check >> apply" in cdc and "retries=2" in cdc
+    bronze = (DAGS / "dp1_bronze.py").read_text()
+    assert "walmart" not in bronze.split('"""', 2)[2] and '"postgres"' not in bronze
     nightly = (DAGS / "dp_nightly.py").read_text()
-    gate = nightly.index('task_id="check_walmart_cdc_complete"')
-    assert gate < nightly.index("for child in CHAIN:")
-    assert "validate_walmart_order_changes.py" in nightly
+    assert 'run("dp1_walmart_cdc", priority_weight=100)' in nightly  # triggered, but not in CHAIN
+    assert "max_active_tasks=1" in nightly

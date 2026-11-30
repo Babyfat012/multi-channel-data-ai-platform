@@ -2,7 +2,8 @@
 
 Flink writes the topic into Bronze continuously (flink_jobs/lakehouse/bronze_streams.sql), committing on each
 checkpoint. The gate captures Kafka's end offsets once, waits up to --wait-minutes for Flink to commit that far,
-then fails the nightly chain (before Silver) on any missing, extra, duplicate, changed or malformed row.
+then fails on any missing, extra, duplicate, changed or malformed row, so the changes are not applied to
+`bronze.walmart_orders` (apply_walmart_order_changes.py) from a partial copy.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--topic", default=os.environ.get("KAFKA_TOPIC", "platform_cdc.walmart.orders")
     )
-    parser.add_argument("--table", default="raw_walmart_cdc_v2")
+    parser.add_argument("--table", default="walmart_order_changes")
     # Flink commits every minute; 10 minutes also covers a job restart from its last checkpoint.
     parser.add_argument("--wait-minutes", type=float, default=10)
     args = parser.parse_args(argv)

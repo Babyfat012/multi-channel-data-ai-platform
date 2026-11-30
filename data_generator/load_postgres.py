@@ -32,7 +32,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
-from data_generator.day_selection import filter_to_sample_days
+from data_generator.day_selection import day_of, filter_to_sample_days
 from data_generator.storage import OutputStore
 
 DDL = """
@@ -115,6 +115,35 @@ def iter_rows(
     for path in filter_to_sample_days(store.glob(load.pattern), sample_days):
         for record in store.read_jsonl(path):
             yield load.to_row(record, path)
+
+
+def next_day(file_days: set[str], loaded_days: set[str]) -> str | None:
+    """Earliest export day in the files that the table does not hold yet; None when all are loaded."""
+    return min(file_days - loaded_days, default=None)
+
+
+def append_day(source_root: str, dsn: str) -> dict[str, int | str | None]:
+    """INSERT the next missing export day into `walmart.orders`, without TRUNCATE.
+
+    Plays the source system adding new pulls over time, so Debezium sees inserts (op `c`). Use this, not
+    `load_postgres`, once CDC is running: TRUNCATE + reload breaks the change stream.
+    """
+    import psycopg
+
+    store = OutputStore(source_root)
+    load = next(t for t in TABLES if t.table == "walmart.orders")
+    paths = store.glob(load.pattern)
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT export_date::text FROM walmart.orders")
+        day = next_day({d for p in paths if (d := day_of(p))}, {r[0] for r in cur.fetchall()})
+        n = 0
+        if day is not None:
+            with cur.copy(f"COPY {load.table} ({', '.join(load.columns)}) FROM STDIN") as copy:
+                for path in (p for p in paths if day_of(p) == day):
+                    for record in store.read_jsonl(path):
+                        copy.write_row(load.to_row(record, path))
+                        n += 1
+    return {"export_date": day, load.table: n}
 
 
 def load_postgres(source_root: str, dsn: str, sample_days: int = 0) -> dict[str, int]:

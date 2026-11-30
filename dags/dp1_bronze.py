@@ -1,5 +1,6 @@
-"""DP1: load five Channels into Bronze, validating each source before moving on.
+"""DP1: load the four file Channels into Bronze, validating each source before moving on.
 
+Walmart is not here: its orders reach Bronze through CDC (dags/dp1_walmart_cdc.py), never by reading its database.
 Manually triggered on the `_dp1` trial tables, one Spark task at a time to fit laptop RAM.
 """
 
@@ -12,11 +13,11 @@ from platform_spark_operator import PlatformSparkSubmitOperator
 
 
 class Dp1SparkSubmitOperator(PlatformSparkSubmitOperator):
-    """DP1 tasks share Iceberg and source-PostgreSQL credentials."""
+    """DP1 tasks need only Iceberg credentials: every source here is a file export."""
 
     def __init__(self, **kwargs):
-        """Select the two runtime connection groups required by DP1 jobs."""
-        kwargs.setdefault("runtime_groups", ("iceberg", "postgres"))
+        """Select the runtime connection group required by DP1 jobs."""
+        kwargs.setdefault("runtime_groups", ("iceberg",))
         super().__init__(**kwargs)
 
 
@@ -25,7 +26,6 @@ SparkSubmitOperator = Dp1SparkSubmitOperator
 PACKAGES = "{{ var.value.platform_spark_packages }}"
 RUN_ID = "{{ run_id }}"
 AMAZON_TABLE = "{{ var.value.platform_dp1_amazon_table }}"
-WALMART_TABLE = "{{ var.value.platform_dp1_walmart_table }}"
 SOURCE_ROOT = "{{ var.value.platform_dp1_extra_source_root }}"
 WINDOW_DAYS = "{{ var.value.platform_dp1_amazon_window_days }}"
 WINDOW_START = "{{ var.value.platform_dp1_amazon_window_start }}"
@@ -36,7 +36,7 @@ AMAZON_SOURCE = (
 )
 with DAG(
     dag_id="dp1_bronze",
-    description="Raw 5 Channels -> Bronze; check row counts, payload and provenance",
+    description="Raw 4 file Channels -> Bronze; check row counts, payload and provenance",
     start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
     schedule=None,
     catchup=False,
@@ -85,25 +85,8 @@ with DAG(
         packages=PACKAGES,
         driver_memory="600m",
     )
-    ingest_walmart = SparkSubmitOperator(
-        task_id="ingest_walmart",
-        application="/opt/spark_jobs/bronze/ingest_walmart_order_snapshots.py",
-        application_args=["--num-partitions", "16", "--table", WALMART_TABLE, "--run-id", RUN_ID],
-        conn_id="spark_default",
-        packages=PACKAGES,
-        driver_memory="600m",
-    )
-    validate_walmart = SparkSubmitOperator(
-        task_id="validate_walmart",
-        application="/opt/spark_jobs/bronze/validate_order_snapshots.py",
-        application_args=["--channel", "walmart", "--table", WALMART_TABLE, "--run-id", RUN_ID],
-        conn_id="spark_default",
-        packages=PACKAGES,
-        driver_memory="600m",
-    )
-
-    previous = validate_walmart
-    ingest_amazon >> validate_amazon >> ingest_walmart >> validate_walmart
+    previous = validate_amazon
+    ingest_amazon >> validate_amazon
     for channel in ("tiktok_shop", "shopify", "shopee"):
         table = "{{ var.value.platform_dp1_" + channel + "_table }}"
         ingest = SparkSubmitOperator(

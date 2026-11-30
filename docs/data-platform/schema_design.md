@@ -34,8 +34,8 @@ The actual table list on AWS, read through Trino on EC2. Catalog `lakehouse` hol
 ![Trino AWS: schemas bronze/silver/gold; bronze 10 raw_* tables, silver 5 stg_*_order_lines_dp2 tables, gold dim_/fact_/feat_](../evidence/aws/trino-zones-tables-20261031.png)
 
 - **Bronze**:
-  - `raw_<channel>_orders_dp1` (one table per Channel, 5 in total) holds the source payload plus provenance columns (origin: file, load time, run_id).
-  - `raw_walmart_cdc_v2` is the target table of the CDC (Change Data Capture from PostgreSQL) flow through Debezium ([cdc](reference/cdc.md)).
+  - `raw_<channel>_orders_dp1` (one table per file Channel: Amazon, TikTok Shop, Shopify, Shopee) holds the source payload plus provenance columns (origin: file, load time, run_id).
+  - Walmart comes through CDC (Change Data Capture from PostgreSQL through Debezium, [cdc](reference/cdc.md)): `walmart_order_changes` holds every change event as Flink received it, and `walmart_orders` the rows the source table holds now, rebuilt from those events each night. The screenshot predates them: it shows the earlier JDBC copy `raw_walmart_orders_dp1` and the CDC tables `raw_walmart_cdc` / `raw_walmart_cdc_v2`, which no job writes any more.
   - `raw_amazon_orders`, `raw_walmart_orders`, `raw_amazon_orders_sample` are manually run tables, kept as evidence for the Spark measurements.
   - `raw__orders` is a leftover broken table (gap #10, not deleted yet).
 - **Silver** `stg_<channel>_order_lines_dp2`: each row is one Order Line, with a normalized schema and duplicates removed.
@@ -135,7 +135,7 @@ read through Trino. Screenshots of the DBeaver UI connected to Trino with the ta
 flowchart LR
   subgraph B[Bronze — source payload]
     ba[raw_amazon_orders_dp1]
-    bw[raw_walmart_orders_dp1]
+    bw[walmart_orders]
     bt[raw_tiktok_shop_orders_dp1]
     bs[raw_shopify_orders_dp1]
     bh[raw_shopee_orders_dp1]

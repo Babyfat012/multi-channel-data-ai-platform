@@ -51,6 +51,12 @@ def main() -> None:
         "consecutive days at the end are not a representative sample. 0 = load all. "
         "Table seller.skus is not split by day, so it is always loaded in full.",
     )
+    load.add_argument(
+        "--append-day",
+        action="store_true",
+        help="Instead of a full reload, INSERT the next export day missing from walmart.orders "
+        "(no TRUNCATE). Use this once Debezium CDC runs.",
+    )
 
     report = sub.add_parser("report", help="Print the data quality report of a run")
     report.add_argument(
@@ -84,9 +90,12 @@ def main() -> None:
     elif args.mode == "stream":
         _run_stream(args)
     elif args.mode == "load-postgres":
-        from data_generator.load_postgres import load_postgres
+        from data_generator.load_postgres import append_day, load_postgres
 
-        print(json.dumps(load_postgres(args.source, args.dsn, args.sample_days), indent=2))
+        if args.append_day:
+            print(json.dumps(append_day(args.source, args.dsn), indent=2))
+        else:
+            print(json.dumps(load_postgres(args.source, args.dsn, args.sample_days), indent=2))
     else:
         from data_generator.report import QualityReport, render_markdown, render_text
 

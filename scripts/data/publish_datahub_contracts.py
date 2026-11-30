@@ -6,7 +6,8 @@ Run by the Jenkins `ci` job when contracts/** changes (or by hand after DataHub 
   versions (Amazon v0 + 2026) gets `anyOf` of them, which is what the Bronze validator checks (each row matches
   one version). The urn is fixed (`contract_schema_urn`), so the Bronze validate task reports each run's result
   against it: DataHub OSS stores contracts but does not evaluate them (that is DataHub Cloud).
-- the contract: that schema assertion + the Bronze row/provenance check (urn of task dp1_bronze.validate_<channel>)
+- the contract: that schema assertion + the Bronze row/provenance check (dp1_bronze.validate_<channel>;
+  Walmart: dp1_walmart_cdc.apply_walmart_changes)
   as data quality.
 
     uv run --with acryl-datahub==1.7.0.14 python -m scripts.data.publish_datahub_contracts [--dry-run]
@@ -25,8 +26,19 @@ PREFIX = "sim-native-v1/"
 
 
 def bronze_dataset_urn(channel: str) -> str:
-    """The Bronze table dp1 writes and validates for a Channel."""
-    return f"urn:li:dataset:(urn:li:dataPlatform:iceberg,lakehouse.bronze.raw_{channel}_orders_dp1,PROD)"
+    """The Bronze table dp1 writes and validates for a Channel (Walmart: rebuilt from CDC events)."""
+    table = "walmart_orders" if channel == "walmart" else f"raw_{channel}_orders_dp1"
+    return f"urn:li:dataset:(urn:li:dataPlatform:iceberg,lakehouse.bronze.{table},PROD)"
+
+
+def quality_assertion_urn(channel: str) -> str:
+    """The row/provenance check of the task that writes the Channel's Bronze table."""
+    task = (
+        "dp1_walmart_cdc-apply_walmart_changes"
+        if channel == "walmart"
+        else f"dp1_bronze-validate_{channel}"
+    )
+    return f"urn:li:assertion:platform-{task}"
 
 
 def contracts(registry: Registry) -> list[dict]:
@@ -50,7 +62,7 @@ def contracts(registry: Registry) -> list[dict]:
                 "contract": f"urn:li:dataContract:platform-bronze-{channel}",
                 "schema_assertion": contract_schema_urn(channel),
                 "json_schema": schemas[0] if len(schemas) == 1 else {"anyOf": schemas},
-                "quality_assertions": [f"urn:li:assertion:platform-dp1_bronze-validate_{channel}"],
+                "quality_assertions": [quality_assertion_urn(channel)],
             }
         )
     return out
