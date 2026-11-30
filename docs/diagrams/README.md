@@ -6,7 +6,7 @@ The Data + ML view follows sources through the lakehouse, features, training, mo
 
 Each box is one service (Compose container, Deployment / Pod, Job or managed service); dashed coloured frames are Kubernetes namespaces or the S3 bucket, grey dashed strips are pipelines and their steps. Each arrow shows the way the data moves (a request and its answer are two arrows); its colour is the business flow and its number, e.g. (B1), gives the order inside that flow. Dotted arrows start or control something without moving data; dashed arrows are CI/CD.
 
-The diagram shows the target operating model: pipelines run on schedules and a new model is registered as a challenger that an ML engineer approves. In the current code the schedules exist (nightly `dp_nightly`, starting with the CDC completeness gate; Flink streams Kafka into Bronze continuously; ML refresh on the `GOLD_LABELS` Dataset) but `dp_nightly` is paused on creation, because each run still processes the fixed window set by Variables, not a new day; the challenger → production approval is the `return-risk` Jenkins pipeline. Deployment status and evidence are in the [AWS validation status](../shared/aws_validation.md).
+The diagram shows the target operating model: pipelines run on schedules and a new model is registered as a challenger that an ML engineer approves. In the current code the schedules exist (nightly `dp_nightly`, which first runs `dp1_walmart_cdc` beside the chain: it checks the Walmart change events are complete and applies them to `bronze.walmart_orders`, and if it fails Silver uses the last complete version; Flink streams Kafka into Bronze continuously; ML refresh on the `GOLD_LABELS` Dataset) but `dp_nightly` is paused on creation, because each run still processes the fixed window set by Variables, not a new day; the challenger → production approval is the `return-risk` Jenkins pipeline. Deployment status and evidence are in the [AWS validation status](../shared/aws_validation.md).
 
 ## Data Platform
 
@@ -20,7 +20,7 @@ The diagram shows the target operating model: pipelines run on schedules and a n
 | Airflow DP1–DP4 | Ingest, validate, task dependencies, publish | `dags/`, [Airflow](../data-platform/pipeline_orchestration.md) |
 | DataHub | Dataset / DataJob lineage, check results of every validate run, Bronze Data Contracts (from CI) | [DataHub](../data-platform/data_governance.md) |
 | Trino | Trino federation | [Trino](../data-platform/trino_federation_and_cdc.md) |
-| Debezium | WAL CDC → Kafka | [CDC](../data-platform/trino_federation_and_cdc.md) |
+| Debezium | WAL CDC → Kafka: Walmart's only path into Bronze (full snapshot, then every change) | [CDC](../data-platform/reference/cdc.md) |
 | Infrastructure | Docker / Compose, Dockerfile optimization, Terraform / Ansible | `docker-compose.yml`, `docker-compose.aws.yml`, `infra/aws/` |
 
 ## ML + LLM Platform
