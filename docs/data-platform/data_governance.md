@@ -50,6 +50,11 @@ Pipeline code and the role of each task: [Airflow AWS](pipeline_orchestration.md
 
 ### CDC, labels and warehouse
 
+These screenshots are from the earlier CDC side branch, whose events fed no table. The lineage published now runs
+`platform_cdc.walmart.orders` → Flink → `bronze.walmart_order_changes` → `dp1_walmart_cdc` (check, apply) →
+`bronze.walmart_orders` → Walmart Silver ([publisher](../../scripts/data/publish_order_snapshots_datahub.py),
+[CDC](reference/cdc.md)); it has not been captured on DataHub yet.
+
 [CDC DAG](https://github.com/Babyfat012/multi-channel-data-ai-platform/blob/f32c8181ceb310ee2443b30ba83e91158fe93ac3/dags/dp1_cdc.py), run `manual__2026-10-28T10:51:33.422898+00:00`: task `ingest_walmart_cdc` reads changes
 from Kafka and writes them into `bronze.raw_walmart_cdc_v2`. The validator checks 3 offsets; no missing, extra or wrong-payload messages.
 [CDC probe and explanation](reference/cdc.md#on-aws).
@@ -160,7 +165,7 @@ The screenshots were taken from the `Lineage` and `Quality` tabs of the real UI.
 
 The CDC code (new table `raw_walmart_cdc_v2`, per-run boundary,
 source epoch) and the feature validator (key set comparison, event time) have changed. These two
-checks were rerun with the current code; the other thirteen checks keep their old runs because
+checks were rerun with the code of that time (CDC has changed again since, see [CDC](reference/cdc.md)); the other thirteen checks keep their old runs because
 their code did not change.
 
 | Check | New run | Result |

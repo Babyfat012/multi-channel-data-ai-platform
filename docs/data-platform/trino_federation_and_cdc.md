@@ -60,7 +60,7 @@ Limitations and sources of the numbers:
 Spark run with Compose on EC2 in Sydney; the Bronze Iceberg table is written to S3. The idea is to read the WAL (PostgreSQL's
 write-ahead log) to keep every create/update/delete that happens after the batch load, instead of rescanning the whole source table.
 
-DAG [dp1_cdc](https://github.com/Babyfat012/multi-channel-data-ai-platform/blob/f32c8181ceb310ee2443b30ba83e91158fe93ac3/dags/dp1_cdc.py), run `manual__2026-10-28T10:51:33.422898+00:00`, had two steps (since replaced by the always-on Flink job [`bronze_streams.sql`](../../flink_jobs/lakehouse/bronze_streams.sql) and the `dp_nightly` gate, see [CDC reference](reference/cdc.md)):
+DAG [dp1_cdc](https://github.com/Babyfat012/multi-channel-data-ai-platform/blob/f32c8181ceb310ee2443b30ba83e91158fe93ac3/dags/dp1_cdc.py), run `manual__2026-10-28T10:51:33.422898+00:00`, had two steps (since replaced by the always-on Flink job [`bronze_streams.sql`](../../flink_jobs/lakehouse/bronze_streams.sql) and the nightly DAG [`dp1_walmart_cdc`](../../dags/dp1_walmart_cdc.py), which now makes CDC Walmart's only path into Bronze, see [CDC reference](reference/cdc.md)):
 
 1. [ingest_walmart_cdc](https://github.com/Babyfat012/multi-channel-data-ai-platform/blob/f32c8181ceb310ee2443b30ba83e91158fe93ac3/spark_jobs/cdc/ingest_walmart_order_changes.py) pins a fixed offset range to read, then
    writes the envelope (the full change message) together with provenance (source information) into Bronze.
@@ -91,6 +91,6 @@ Do not use the times above as the latency from commit to Bronze.
 The Lineage screenshot shows data flowing from the topic, through the ingest task, to `bronze.raw_walmart_cdc_v2`. The Quality screenshot shows
 the validator's assertion with a green check. The [AWS manifest](../evidence/aws/datahub-validation-aws-20261029.json) keeps the same
 run_id and measurements. Limitation: this is only a three-event probe, not a CDC load measurement, and it does not prove Silver/Gold
-are updated automatically.
+are updated automatically. The current design feeds Silver from CDC, but that full path has not been run yet.
 
 [Section index](README.md) · [Main index](../README.md)

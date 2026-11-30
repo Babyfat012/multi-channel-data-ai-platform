@@ -13,13 +13,17 @@ The results below come from runs on AWS. They prove that those runs happened; th
 
 | Diagram | DAG | Trigger |
 |---|---|---|
-| Build the order lakehouse · every night (first step "Check contracts": dp1 validate tasks, [sim-native-v1](reference/data_contracts.md#pipeline-a-dp1--dp2-sim-native-v1)) | [`dp_nightly`](../../dags/dp_nightly.py) → `dp1_bronze` → `dp2_silver` → `dp3_features` → `dp4_warehouse` → `dp3_return_labels` | 01:00 Vietnam time (18:00 UTC), **paused on creation** |
-| Stream to Bronze · always on | not an Airflow DAG: Flink job `lakehouse-bronze-streams` ([`bronze_streams.sql`](../../flink_jobs/lakehouse/bronze_streams.sql)) writes Amazon/TikTok status events and Walmart CDC into Bronze; `dp_nightly` starts with the gate `check_walmart_cdc_complete` | continuous, checkpoint every minute |
+| Build the order lakehouse · every night (first step "Check contracts": dp1 validate tasks, [sim-native-v1](reference/data_contracts.md#pipeline-a-dp1--dp2-sim-native-v1)) | [`dp_nightly`](../../dags/dp_nightly.py) → `dp1_bronze` → `dp2_silver` → `dp3_features` → `dp4_warehouse` → `dp3_return_labels`; first, beside the chain, [`dp1_walmart_cdc`](../../dags/dp1_walmart_cdc.py) | 01:00 Vietnam time (18:00 UTC), **paused on creation** |
+| Stream to Bronze · always on | not an Airflow DAG: Flink job `lakehouse-bronze-streams` ([`bronze_streams.sql`](../../flink_jobs/lakehouse/bronze_streams.sql)) writes Amazon/TikTok status events and every Walmart change event into Bronze; `dp1_walmart_cdc` checks the events are complete and applies them to `bronze.walmart_orders` ([CDC](reference/cdc.md)) | continuous, checkpoint every minute |
 | Refresh ML features · after each new Gold | [`ml_feature_materialize`](../../dags/ml_feature_materialize.py) | Dataset `GOLD_LABELS` ([`platform_datasets.py`](../../dags/platform_datasets.py)), emitted by every successful `dp3_return_labels` run, nightly or by hand |
 | Index the return policy · when the policy changes | [`ml_rag_ingest`](../../dags/ml_rag_ingest.py) | Jenkins `rag-pipeline` after a commit |
 
 - `dp_nightly` triggers each child and waits for it (`TriggerDagRunOperator`, synchronous: LocalExecutor, no triggerer);
-  a failed child stops the chain. The children keep `schedule=None`, so each still runs by hand on its own.
+  a failed child stops the chain.
+- `dp1_walmart_cdc` is triggered first but has no edge to the chain. If it fails, `bronze.walmart_orders` keeps its
+  last complete version (an Iceberg write is atomic), Silver builds from it, and the run is still marked failed so
+  someone looks: one late source does not stop the other four Channels. `max_active_tasks=1` and a higher
+  `priority_weight` keep it first and alone, so two Spark drivers never share the Airflow container's RAM. The children keep `schedule=None`, so each still runs by hand on its own.
 - `dp3_return_labels` is last: the ML refresh it starts would otherwise run next to `dp3_features` / `dp4`, and every
   Spark driver shares the Airflow container's RAM. `dp3_features` and `dp4` read only the Gold fact.
 - Why paused: each run still reads the fixed window from Variables (`platform_dp1_amazon_window_*`, `platform_ml_cutoff`),
@@ -27,7 +31,8 @@ The results below come from runs on AWS. They prove that those runs happened; th
 - `is_paused_upon_creation` only applies to a DAG Airflow has never seen. `ml_feature_materialize` already
   exists unpaused, so its new trigger starts as soon as the code is deployed; pause it in the UI to keep it manual.
 - The hourly `dp1_cdc` DAG is gone: CDC is pushed continuously, so a scheduler only added up to an hour of delay and
-  re-read the whole topic each run. Airflow keeps only the completeness check, where Silver needs it.
+  re-read the whole topic each run. Airflow keeps the completeness check and the apply step, right before Silver
+  needs Walmart's rows.
 - Limits: with `catchup=False`, nights when EC2 is stopped are skipped.
 - Checked with Airflow 2.10.5 `DagBag`: no import errors, chain order, 18:00 UTC, Dataset wiring. Not run on AWS yet.
 
@@ -49,7 +54,7 @@ of the AWS runs below (the real screenshots are in the "Evidence on AWS" part).
 | Configuration | Role in DP1–DP3 |
 |---|---|
 | Connection `spark_default` | Spark-submitting tasks use `conn_id="spark_default"`; the [setup script](../../scripts/data/setup_airflow.py) sets master `spark://spark-master:7077`, deploy mode `client` |
-| Connection `platform_postgres` | DP1 takes host, port, database, user and password for the Walmart source over JDBC; the [operator](../../dags/platform_spark_operator.py) reads the Connection at execution time and passes it to the job as environment variables |
+| Connection `platform_postgres` | No nightly task reads Walmart's database any more (Walmart arrives through CDC); the Connection stays for the configuration check and the one-off JDBC cutover comparison. The [operator](../../dags/platform_spark_operator.py) reads Connections at execution time and passes them to the job as environment variables |
 | Variable `platform_spark_packages` | Selects the Spark packages to load; Compose AWS provides the value through `AIRFLOW_VAR_PLATFORM_SPARK_PACKAGES` |
 | Variables `platform_dp1_amazon_source`, `platform_dp1_extra_source_root` | Point to the exports on S3; [Compose AWS](../../docker-compose.aws.yml) sets `s3a://${RAW_BUCKET}/order_snapshots/source-exports/channel=amazon/dataset=orders` and `s3a://${RAW_BUCKET}/order_snapshots/source-exports` respectively |
 | Variables `platform_dp1_amazon_window_days`, `platform_dp1_amazon_window_start` | Control Amazon's date window; Compose AWS sets `window_days=0` to read the full range, instead of the 10-day trial window of the local setup script |
@@ -97,7 +102,10 @@ The Connection/Variable lookup check in the reference section below was run **lo
 
 **Result:** run `manual__2026-10-27T14:58:12+00:00` succeeded with all 10/10 tasks. For Amazon, the row counts at the source and in Bronze are both 108,248,563, with no invalid rows.
 
-Tasks in the [dp1_bronze DAG](../../dags/dp1_bronze.py):
+This run used the earlier design, where `ingest_walmart` copied Walmart over JDBC. Walmart now reaches Bronze only
+through CDC ([`dp1_walmart_cdc`](../../dags/dp1_walmart_cdc.py)), and `dp1_bronze` has the other eight tasks.
+
+Tasks of the [dp1_bronze DAG](../../dags/dp1_bronze.py) in that run:
 - `ingest_amazon` reads JSONL files on S3.
 - `ingest_walmart` reads from PostgreSQL over JDBC.
 - `ingest_tiktok_shop`, `ingest_shopify`, `ingest_shopee` read each Channel's export files on S3.
@@ -121,7 +129,7 @@ The [dp2_silver DAG](../../dags/dp2_silver.py) has the following components:
 | Component | Role |
 |---|---|
 | `ingest_amazon_silver` | [Parses the old/new Amazon schema, explodes Order Lines and keeps the latest revision](../../spark_jobs/silver/build_amazon_order_snapshots.py) |
-| `ingest_walmart_silver` | [Normalizes Walmart JDBC rows, dedups on the source key](../../spark_jobs/silver/build_walmart_order_snapshots.py) |
+| `ingest_walmart_silver` | [Normalizes the rows of `bronze.walmart_orders` (rebuilt from CDC; a JDBC copy at the time of this run), dedups on the source key](../../spark_jobs/silver/build_walmart_order_snapshots.py) |
 | `ingest_tiktok_shop_silver`, `ingest_shopify_silver`, `ingest_shopee_silver` | [Normalize and dedup each Channel's export](../../spark_jobs/silver/build_file_order_snapshots.py) |
 | `validate_amazon_silver`, `validate_walmart_silver` | [Check Order Line counts against the source, required columns, keys and run_id](../../spark_jobs/silver/validate_order_snapshots.py) |
 | `validate_tiktok_shop_silver`, `validate_shopify_silver`, `validate_shopee_silver` | [Check Silver for each small Channel](../../spark_jobs/silver/validate_file_order_snapshots.py) |
@@ -205,14 +213,16 @@ env -u POSTGRES_PASSWORD docker compose --profile airflow exec -T airflow airflo
 ## Purpose
 
 DP1 consists of **Ingest** and **Validate**. The DAG
-`dags/dp1_bronze.py` has ten tasks, run sequentially so two Spark drivers do not pile onto the
-laptop at once:
+`dags/dp1_bronze.py` loads the four file Channels in eight tasks, run sequentially so two Spark drivers do not pile
+onto the laptop at once:
 
 ```text
-ingest_amazon → validate_amazon → ingest_walmart → validate_walmart
-→ ingest_tiktok_shop → validate_tiktok_shop → ingest_shopify → validate_shopify
-→ ingest_shopee → validate_shopee
+ingest_amazon → validate_amazon → ingest_tiktok_shop → validate_tiktok_shop
+→ ingest_shopify → validate_shopify → ingest_shopee → validate_shopee
 ```
+
+Walmart is not in this DAG: its rows come from CDC through `dp1_walmart_cdc`, which checks the change events and
+applies them to `bronze.walmart_orders` ([CDC](reference/cdc.md)). `dp1_bronze` gets only Iceberg credentials.
 
 The Ingest tasks call the Bronze job with `SparkSubmitOperator`. Spark standalone
 does not support `cluster` deploy mode for Python applications, so the driver runs in the
@@ -223,9 +233,11 @@ This is a dev configuration on Compose; the ML Platform / LLM Platform only move
 
 ## What Validate checks
 
-`spark_jobs/bronze/validate_order_snapshots.py` checks each source separately:
+`spark_jobs/bronze/validate_order_snapshots.py` checks each source separately. The Walmart column describes the
+earlier JDBC copy; the CDC path checks Walmart in `apply_walmart_changes` without querying PostgreSQL
+([CDC](reference/cdc.md#nightly-check-then-apply)).
 
-| Condition | Amazon | Walmart |
+| Condition | Amazon | Walmart (JDBC copy) |
 |---|---|---|
 | Bronze table and columns exist | `payload`, `source_file`, `export_date`, `ingested_at`, `run_id` | `purchase_order_id`, `raw_payload`, `source_table`, `fetched_at`, `ingested_at`, `run_id` |
 | Row count | equals the JSONL of exactly the loaded date window | equals `walmart.orders` in PostgreSQL |
@@ -271,7 +283,7 @@ docker compose --profile airflow exec airflow \
   sh -c 'cat /opt/airflow/standalone_admin_password.txt'
 ```
 
-Do not put passwords in screenshots or docs. Capture the DAG's Graph/Grid when all ten tasks
+Do not put passwords in screenshots or docs. Capture the DAG's Graph/Grid when all eight tasks
 are green, together with the logs of the Validate tasks showing source rows = Bronze rows and invalid rows = 0.
 Put the screenshots in `docs/images/airflow/` and explain the measurements right below each screenshot.
 
@@ -279,7 +291,7 @@ Put the screenshots in `docs/images/airflow/` and explain the measurements right
 
 ![Airflow Graph of DP1, four tasks success](../images/airflow/dp1_bronze-graph.png)
 
-Graph of run `manual__2026-10-13T10:03:29+00:00`: Spark loads Amazon into Bronze,
+Graph of run `manual__2026-10-13T10:03:29+00:00` (earlier design, Walmart over JDBC): Spark loads Amazon into Bronze,
 Validates Amazon, loads Walmart into Bronze, then Validates Walmart. All four tasks are
 `success`. The Validate logs record source row counts equal to target row counts: Amazon **5,827,514 = 5,827,514**,
 Walmart **1,293,525 = 1,293,525**, and **0 errors** for every Channel.
@@ -296,9 +308,9 @@ The Grid shows the same run with all four tasks green; Duration about 2 minutes 
 credentials are not rendered into template fields or passed in application args.
 MinIO credentials go through the AWS environment variables of the driver/worker, not through
 SparkConf; the Compose workers get the same key pair from `.env` so the executors can access S3.
-By default Amazon loads 10 consecutive days from 2026-04-05, and Walmart reads the existing PostgreSQL
-table. The two target tables are `raw_amazon_orders_dp1` and
-`raw_walmart_orders_dp1`, so the DAG does not replace the two Bronze tables used as evidence.
+By default Amazon loads 10 consecutive days from 2026-04-05 into `raw_amazon_orders_dp1`, so the DAG does not
+replace the Bronze table used as evidence. Walmart's Bronze table is `walmart_orders`, rebuilt from CDC by
+`dp1_walmart_cdc` (stage `dp1-cdc` of the setup script).
 Rerunning setup resets the Connections and these Variables to trial values.
 After a successful trial, change the Variables in Airflow to run the real range. Change
 `platform_dp1_amazon_window_days` to `0` to select all 180 days; only switch the target table names
@@ -313,12 +325,13 @@ env -u POSTGRES_PASSWORD docker compose --profile spark --profile airflow up -d 
 ```
 
 This source set is used to prove the data path;
-Amazon/Walmart keep using the old large sources. DP2 is only complete once Gold exists; DP3
+Amazon keeps using the old large source; Walmart is whatever `walmart.orders` holds. DP2 is only complete once Gold exists; DP3
 needs the offline feature table.
 
 ## The Silver stage of DP2
 
-`dags/dp2_silver.py` uses the two Bronze `_dp1` tables as sources and runs sequentially:
+`dags/dp2_silver.py` uses `raw_amazon_orders_dp1` and `walmart_orders` (rebuilt from CDC) as sources and runs
+sequentially:
 
 ```text
 ingest_amazon_silver → validate_amazon_silver → ingest_walmart_silver → validate_walmart_silver
@@ -477,10 +490,11 @@ coverage see [`gold.md`](reference/gold.md).
 
 ## Additional CDC source for DP1
 
-Now streamed by Flink (see [Schedules](#schedules-diagram)); the run below is the earlier Spark path.
-`dp1_cdc` was a separate DAG that loaded the changes (CDC) of the Walmart source table. The task
-`ingest_walmart_cdc` reads Kafka by offset and writes into an Iceberg Bronze table, then
-`validate_walmart_cdc` checks it. This DAG does not replace the Batch load path of the five Channels.
+Walmart now reaches Bronze only through CDC: Flink streams the change events and `dp1_walmart_cdc` applies them
+(see [Schedules](#schedules-diagram) and [CDC](reference/cdc.md)). The run below is the earlier side branch, when
+CDC fed no table. `dp1_cdc` was a separate DAG that loaded the changes of the Walmart source table. The task
+`ingest_walmart_cdc` read Kafka by offset and wrote into an Iceberg Bronze table, then
+`validate_walmart_cdc` checked it. That DAG did not replace the JDBC copy of Walmart.
 Two successful runs put six events into `lakehouse.bronze.raw_walmart_cdc`. The Validate log records
 **Kafka 6 = Bronze 6, unique offsets 6, missing 0, errors 0**: all six events in Kafka are present in Bronze,
 each with its own offset, none missing and no errors. The Graph/Grid screenshots and the
