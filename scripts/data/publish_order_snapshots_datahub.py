@@ -11,7 +11,9 @@ import argparse
 import os
 
 CHANNELS = ("amazon", "walmart", "tiktok_shop", "shopify", "shopee")
-BRONZE = {c: f"lakehouse.bronze.raw_{c}_orders_dp1" for c in CHANNELS}
+BRONZE = {c: f"lakehouse.bronze.raw_{c}_orders_dp1" for c in CHANNELS} | {
+    "walmart": "lakehouse.bronze.walmart_orders"
+}
 SILVER = {c: f"lakehouse.silver.stg_{c}_order_lines_dp2" for c in CHANNELS}
 FACT = "lakehouse.gold.fact_order_lines_dp2"
 DIM = "lakehouse.gold.dim_amazon_order_dp2"
@@ -22,7 +24,7 @@ LABELS = "lakehouse.gold.fact_return_labels_dp3"
 LABELS_LEGACY = "lakehouse.gold.fact_walmart_return_labels_dp3"
 # Flink (lakehouse-bronze-streams) writes the v2 table (with source_epoch); dp_nightly gates on it. The v1 table
 # stays on DataHub as historical evidence of the 2026-10-13 run; no job writes to it anymore.
-CDC = "lakehouse.bronze.raw_walmart_cdc_v2"
+CDC = "lakehouse.bronze.walmart_order_changes"
 CDC_LEGACY = "lakehouse.bronze.raw_walmart_cdc"
 # DP4: 30 days of five-Channel Gold on EC2 PostgreSQL (warehouse serving per-SKU lookups, indexed).
 WAREHOUSE = "warehouse.fact_order_lines_30d_dp2"
@@ -72,9 +74,9 @@ def job_map(
     dp1: dict[str, tuple[list[str], list[str]]] = {}
     dp2: dict[str, tuple[list[str], list[str]]] = {}
     for channel in CHANNELS:
-        source = RAW_WALMART if channel == "walmart" else files[channel]
-        dp1[f"ingest_{channel}"] = ([source], [BRONZE[channel]])
-        dp1[f"validate_{channel}"] = ([BRONZE[channel]], [])
+        if channel != "walmart":  # Walmart reaches Bronze through CDC: dp1_walmart_cdc below
+            dp1[f"ingest_{channel}"] = ([files[channel]], [BRONZE[channel]])
+            dp1[f"validate_{channel}"] = ([BRONZE[channel]], [])
         dp2[f"ingest_{channel}_silver"] = ([BRONZE[channel]], [SILVER[channel]])
         dp2[f"validate_{channel}_silver"] = ([SILVER[channel]], [])
     dp2["build_gold_order_lines"] = (list(SILVER.values()), [FACT])
@@ -84,7 +86,10 @@ def job_map(
     jobs = {
         "dp1_bronze": dp1,
         "lakehouse-bronze-streams": {"walmart_cdc_to_bronze": ([KAFKA_WALMART_CDC], [CDC])},
-        "dp_nightly": {"check_walmart_cdc_complete": ([CDC], [])},
+        "dp1_walmart_cdc": {
+            "check_walmart_cdc_complete": ([CDC], []),
+            "apply_walmart_changes": ([CDC], [BRONZE["walmart"]]),
+        },
         "dp2_silver": dp2,
         "dp3_features": {
             "build_return_features": ([FACT], [FEATURE]),

@@ -1,9 +1,9 @@
 """Load the Airflow Connections and Variables the DAGs read, into the Airflow metadata DB.
 
 Stages (each one only adds its own Variables; rerunning converges to the same config):
-  base        Spark connection, DP1 Amazon/Walmart, Iceberg maintenance, ML cutoff, feature store
+  base        Spark connection, DP1 Amazon, Iceberg maintenance, ML cutoff, feature store
   dp1-files   DP1 for the three newer batch Channels (TikTok Shop, Shopify, Shopee)
-  dp1-cdc     CDC gate of dp_nightly (Walmart change events Flink streams into Bronze)
+  dp1-cdc     dp1_walmart_cdc (Walmart change events Flink streams into Bronze -> current orders)
   dp2-silver  DP2 Silver + Gold tables for Amazon/Walmart
   dp2-files   DP2 Silver for the three newer Channels
   dp3         DP3 feature tables
@@ -31,7 +31,6 @@ STAGES = {
         "platform_dp1_amazon_window_days": "10",
         "platform_dp1_amazon_window_start": "2026-04-05",
         "platform_dp1_amazon_table": "raw_amazon_orders_dp1",
-        "platform_dp1_walmart_table": "raw_walmart_orders_dp1",
         # configs/ is not mounted into Airflow, so the whole maintenance JSON goes into one Variable.
         "platform_maintenance_config": (ROOT / "configs/iceberg_maintenance.json").read_text(),
         # Simulated "now" for ML exports and the warehouse (AWS sets it via AIRFLOW_VAR_PLATFORM_ML_CUTOFF).
@@ -45,13 +44,14 @@ STAGES = {
         **{f"platform_dp1_{c}_table": f"raw_{c}_orders_dp1" for c in NEW_CHANNELS},
     },
     "dp1-cdc": {
-        "platform_dp1_cdc_table": "raw_walmart_cdc_v2",
+        "platform_dp1_cdc_table": "walmart_order_changes",
+        "platform_dp1_walmart_table": "walmart_orders",
         "platform_dp1_cdc_topic": "platform_cdc.walmart.orders",
         "platform_cdc_spark_packages": f"{ICEBERG},{KAFKA}",
     },
     "dp2-silver": {
         "platform_dp2_amazon_bronze_table": "raw_amazon_orders_dp1",
-        "platform_dp2_walmart_bronze_table": "raw_walmart_orders_dp1",
+        "platform_dp2_walmart_bronze_table": "walmart_orders",
         "platform_dp2_amazon_silver_table": "stg_amazon_order_lines_dp2",
         "platform_dp2_walmart_silver_table": "stg_walmart_order_lines_dp2",
         "platform_dp2_gold_table": "fact_order_lines_dp2",

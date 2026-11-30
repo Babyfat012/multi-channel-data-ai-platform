@@ -49,3 +49,13 @@ def test_sample_days_limits_walmart_day_count(tiny_config):
     assert three <= all_days
 
     assert len(list(iter_rows(store, skus, sample_days=3))) == len(list(iter_rows(store, skus)))
+
+
+def test_next_day_fills_the_earliest_gap_first():
+    """After a spread sample (first and last day), appending continues from the earliest missing day."""
+    from data_generator.load_postgres import next_day
+
+    files = {"2026-01-01", "2026-01-02", "2026-01-03"}
+    assert next_day(files, {"2026-01-01", "2026-01-03"}) == "2026-01-02"
+    assert next_day(files, set()) == "2026-01-01"
+    assert next_day(files, files) is None

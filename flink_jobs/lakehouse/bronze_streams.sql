@@ -60,7 +60,7 @@ CREATE TEMPORARY TABLE walmart_cdc_raw (
   'connector' = 'kafka',
   'topic' = '@@CDC_TOPIC@@',
   'properties.bootstrap.servers' = '@@KAFKA@@',
-  'properties.group.id' = 'platform-flink-bronze-walmart-cdc',
+  'properties.group.id' = 'platform-flink-bronze-walmart-changes',
   'properties.isolation.level' = 'read_committed',
   'scan.startup.mode' = 'group-offsets',
   'properties.auto.offset.reset' = 'earliest',
@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS lakehouse.bronze.tiktok_order_events (
   ingested_at TIMESTAMP_LTZ(6)
 );
 
--- Same columns as the table the old Spark dp1_cdc job wrote, so its history stays in one table.
+-- Every Debezium event as received; spark_jobs/cdc/apply_walmart_order_changes.py turns them into the current rows.
 CREATE TABLE IF NOT EXISTS lakehouse.bronze.@@CDC_TABLE@@ (
   topic STRING,
   kafka_partition INT,

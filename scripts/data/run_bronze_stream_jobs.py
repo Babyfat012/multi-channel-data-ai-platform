@@ -1,8 +1,10 @@
 """Deploy the always-on Flink job that streams Kafka into lakehouse Bronze (flink_jobs/lakehouse/bronze_streams.sql).
 
 A running job of the same name is stopped WITH a savepoint and the new one resumes from it, so a redeploy neither
-re-reads nor skips a Kafka offset (Kafka offsets and Iceberg commits are both in the checkpoint). FRESH=1 skips the
-savepoint, e.g. after a change to the SQL that the old state cannot be mapped to.
+re-reads nor skips a Kafka offset (Kafka offsets and Iceberg commits are both in the checkpoint). FRESH=1 still stops
+the old job but does not resume from its savepoint, e.g. after a change to the SQL that the old state cannot be
+mapped to, or after the CDC topic was recreated (setup_order_snapshots_debezium.py --reset): a savepoint would
+resume the new topic at the old topic's offset and skip its first events.
 
 Runs on the machine with the Compose stack (local or EC2). COMPOSE overrides the compose command
 (Jenkins: scripts/shared/ci_compose.sh with the profiles); PLATFORM_STORAGE=s3 uses the EC2 IAM role.
@@ -78,7 +80,7 @@ def source_epoch(compose: list[str], cdc_topic: str) -> str:
             "--topic",
             topic,
             "--partitions",
-            "3",
+            "1" if topic == cdc_topic else "3",  # CDC: one partition keeps a row's changes in order
             "--replication-factor",
             "1",
         )
@@ -149,14 +151,17 @@ def main() -> None:
     cdc_topic = os.environ.get("KAFKA_TOPIC", "platform_cdc.walmart.orders")
     epoch = source_epoch(compose, cdc_topic)
     base = f"http://localhost:{os.environ.get('FLINK_UI_PORT', '8082')}"
-    savepoint = None if os.environ.get("FRESH") == "1" else stop_with_savepoint(base)
+    stopped = stop_with_savepoint(
+        base
+    )  # also with FRESH=1: two jobs must never write the same tables
+    savepoint = None if os.environ.get("FRESH") == "1" else stopped
     sql = render(
         SQL.read_text(),
         {
             "SAVEPOINT": f"SET 'execution.savepoint.path' = '{savepoint}';" if savepoint else "",
             "KAFKA": "kafka:9092",
             "CDC_TOPIC": cdc_topic,
-            "CDC_TABLE": os.environ.get("CDC_TABLE", "raw_walmart_cdc_v2"),
+            "CDC_TABLE": os.environ.get("CDC_TABLE", "walmart_order_changes"),
             "CATALOG_URI": os.environ.get(
                 "LAKEKEEPER_CATALOG_URI", "http://lakekeeper:8181/catalog"
             ),
