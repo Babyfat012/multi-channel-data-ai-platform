@@ -3,7 +3,7 @@
 Training only sets alias `challenger` (beats the baseline). This script, run by the return-risk Jenkins
 pipeline around an `input` step, is the only writer of alias `production`:
 
-    show                                 comparison on stderr, challenger version on stdout
+    show [--mark-build N]                comparison on stderr, challenger version on stdout; tag cd_build=N on it
     promote --version N --approved-by X  after approval: N must STILL be the challenger, then move the alias
 
 Between `show` and the click a new training run may move `challenger`; `promote` re-checks so the human
@@ -27,6 +27,17 @@ def aliases(client) -> dict[str, str]:
     """{alias: version} of the model; versions as str (MLflow returns int or str by store)."""
     found = client.search_registered_models(filter_string=f"name='{MODEL}'")
     return {k: str(v) for k, v in found[0].aliases.items()} if found else {}
+
+
+def unhandled_challenger(client) -> str | None:
+    """The challenger version no return-risk build has started on yet (release-watch starts one); else None.
+
+    A started build tags it cd_build, whatever the outcome (approved, rejected, timed out, failed): the same version
+    is never started twice by the watcher. Retry by hand, or train a new version."""
+    challenger = aliases(client).get("challenger")
+    if challenger is None or "cd_build" in client.get_model_version(MODEL, challenger).tags:
+        return None
+    return challenger
 
 
 def show(client) -> str:
@@ -81,7 +92,10 @@ def main(argv=None) -> None:
     """CLI used by infra/jenkins/return-risk.Jenkinsfile."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("show")
+    show_cmd = sub.add_parser("show")
+    show_cmd.add_argument(
+        "--mark-build", help="Jenkins build number to tag the challenger with (cd_build)"
+    )
     promote_cmd = sub.add_parser("promote")
     promote_cmd.add_argument("--version", required=True)
     promote_cmd.add_argument("--approved-by", required=True)
@@ -92,7 +106,10 @@ def main(argv=None) -> None:
     load_env(required=False, override=False)  # only MLFLOW_*; the Jenkins workspace has no .env
     client = MlflowClient(mlflow_uri())
     if args.command == "show":
-        print(show(client))
+        challenger = show(client)
+        if args.mark_build:
+            client.set_model_version_tag(MODEL, challenger, "cd_build", args.mark_build)
+        print(challenger)
     else:
         promote(client, args.version, args.approved_by, datetime.now(UTC))
 

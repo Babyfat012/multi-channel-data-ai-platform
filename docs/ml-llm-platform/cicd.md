@@ -72,7 +72,7 @@ gateway config: [Agent Registry](agent_registry.md#versioning-in-ci-and-the-gate
 | Jenkins 2.580.1 LTS image + pinned plugins + docker/compose/kubectl/helm/kind/uv | [`infra/docker/Dockerfile.jenkins`](../../infra/docker/Dockerfile.jenkins) |
 | Configuration as code (JCasC): users, credentials, 4 jobs | [`infra/jenkins/jenkins.yaml`](../../infra/jenkins/jenkins.yaml) |
 | Startup (fetches secrets from Vault) | [`scripts/shared/setup_jenkins.py`](../../scripts/shared/setup_jenkins.py), service `jenkins` (profile `ci`) |
-| Pipelines | [`infra/jenkins/`](../../infra/jenkins/stream-features.Jenkinsfile): `ci` (polls `main` every 5 minutes, tests only), `stream-features`, `feature-api-agents`, `coordinator`, `rag-pipeline`, `return-risk`, `llm-serving` (manual) |
+| Pipelines | [`infra/jenkins/`](../../infra/jenkins/stream-features.Jenkinsfile): `ci` (polls `main` every 5 minutes, tests, then starts the deploy jobs whose files changed), `release-watch` (every 15 minutes: MLflow challenger, Langfuse prompts), `stream-features`, `feature-api-agents`, `coordinator`, `rag-pipeline`, `return-risk`, `llm-serving` |
 
 ```bash
 python3 -m scripts.shared.setup_vault      # first: Vault + read-only token
@@ -163,9 +163,27 @@ deploys itself. Once green, its last stage `Trigger CD` (D4) lists the files cha
 (`GIT_PREVIOUS_SUCCESSFUL_COMMIT`), maps them to deploy jobs with
 [`scripts/shared/cd_targets.py`](../../scripts/shared/cd_targets.py) and starts those jobs without parameters (defaults from
 `PLATFORM_TARGET`). `docs/`, `tests/`, shared code such as `scripts/common.py` and `ml/` start nothing; `return-risk` is
-not in the table. The first green build has nothing to compare against and starts nothing. On EC2, every job clones the public GitHub
+not in the table (release-watch starts it). The first green build has nothing to compare against and starts nothing. On EC2, every job clones the public GitHub
 repo (`CI_GIT_REMOTE`), replacing the hand-copied `out/platform.bundle`; in the Compose dev setup the mounted repo stays the remote.
 Polling, not a webhook: Jenkins listens on loopback behind SSM, GitHub cannot reach it. Jenkins is the only CI runner.
+
+### Releases outside git (job `release-watch`)
+
+Diagram D10 and D14. Job `release-watch` ([`release-watch.Jenkinsfile`](../../infra/jenkins/release-watch.Jenkinsfile),
+cron `H/15` in `jenkins.yaml`) runs [`scripts/shared/release_watch.py`](../../scripts/shared/release_watch.py) every 15 minutes:
+
+- MLflow: a `challenger` no `return-risk` build has started on ⇒ starts `return-risk` without waiting for it.
+  `return-risk` tags the version `cd_build=<build>` as it starts, so each challenger is started once, whatever the outcome
+  (approved, rejected, timed out, failed). To retry, run the job by hand or train a new version.
+- Langfuse: an agent's `production` prompt text differs from the ConfigMap `kagent/agent-prompts` ⇒ starts
+  `feature-api-agents` (data-agent, model-agent) or `coordinator` and waits for it, so the next run does not queue it again.
+  When that job fails after deploying the new prompt, it publishes the previous text again as a new `production` version
+  (`sync_agent_prompts.py --revert`). Langfuse 2.95 has no API to move a label back to an old version (checked: `PATCH
+  .../versions/N` answers 404). The texts then match, so the failed prompt does not start the job again.
+
+Polling, not webhooks: MLflow 3.17 sends `model_version_alias.created` for every alias (including the `production` that
+`return-risk` itself sets), blocks private IPs by default, and Jenkins needs a login on loopback; Langfuse 2.x sends no
+webhooks. If MLflow or Langfuse cannot be read, the other is still checked and the build is UNSTABLE.
 
 ### Compose deploys roll back (rag-pipeline, stream-features)
 

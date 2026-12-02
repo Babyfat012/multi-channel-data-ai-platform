@@ -30,7 +30,8 @@ pipeline {
       steps {
         script {
           // stderr = the comparison for the reviewer (build log); stdout = the version under review.
-          env.CHALLENGER = sh(returnStdout: true, script: '$MLFLOW -m scripts.ml.promote_return_risk show').trim()
+          // cd_build tag = this version was tried: release-watch does not start this job for it again.
+          env.CHALLENGER = sh(returnStdout: true, script: '$MLFLOW -m scripts.ml.promote_return_risk show --mark-build "$BUILD_NUMBER"').trim()
         }
       }
     }

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[4]
 DEPLOY_JOBS = {
     p.stem
     for p in (ROOT / "infra/jenkins").glob("*.Jenkinsfile")
-    if p.stem not in ("ci", "return-risk")
+    if p.stem not in ("ci", "return-risk", "release-watch")  # MLflow/Langfuse, not git
 }
 
 

@@ -45,12 +45,16 @@ jobs:
   # runs exactly the committed code, not the working tree. Remote: CI_GIT_REMOTE (EC2: the public GitHub repo,
   # docker-compose.aws.yml), else the read-only mounted local repo.
   # Only `ci` polls (diagram D1 → D2): every commit runs the tests; a green ci starts the deploy jobs whose files
-  # changed (D4, scripts/shared/cd_targets.py). return-risk waits for a human approval and is started by MLflow (D10).
+  # changed (D4, scripts/shared/cd_targets.py). release-watch (cron, 15 min) starts
+  # return-risk on a new MLflow challenger and the agent jobs on a changed Langfuse prompt (D10, D14).
   - script: |
-      ['ci', 'feature-repo', 'stream-features', 'feature-api-agents', 'coordinator', 'rag-pipeline', 'return-risk', 'llm-serving'].each { name ->
+      ['ci', 'feature-repo', 'stream-features', 'feature-api-agents', 'coordinator', 'rag-pipeline', 'return-risk', 'llm-serving', 'release-watch'].each { name ->
         pipelineJob(name) {
           if (name == 'ci') {
             properties { pipelineTriggers { triggers { pollSCM { scmpoll_spec('H/5 * * * *') } } } }
+          }
+          if (name == 'release-watch') {  // D10 + D14: MLflow challenger, Langfuse prompts
+            properties { pipelineTriggers { triggers { cron { spec('H/15 * * * *') } } } }
           }
           definition {
             cpsScm {

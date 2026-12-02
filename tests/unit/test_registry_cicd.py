@@ -583,3 +583,31 @@ def test_platform_target_sets_every_deploy_default():
             for line in text.splitlines():
                 if local in line:
                     assert "AWS ?" in line, (path.stem, line)
+
+
+def test_release_watch_polls_mlflow_and_langfuse_and_starts_each_release_once():
+    """D10 + D14: cron every 15 min, MLflow challenger → return-risk, Langfuse prompt → agent jobs; anti-repeat:
+    return-risk tags its challenger, a failed agent job withdraws the prompt it deployed."""
+    jobs = yaml.safe_load(read("infra/jenkins/jenkins.yaml"))["jobs"][0]["script"]
+    assert re.search(
+        r"if \(name == 'release-watch'\) \{.*\n\s+properties \{ pipelineTriggers \{ triggers \{ cron \{ "
+        r"spec\('H/15 \* \* \* \*'\)",
+        jobs,
+    )
+    watch = read("infra/jenkins/release-watch.Jenkinsfile")
+    assert "agent none" in watch and "scripts.shared.release_watch > out/release-watch.txt" in watch
+    assert "build job: job, wait: job != 'return-risk', propagate: false" in watch
+    assert 'promote_return_risk show --mark-build "$BUILD_NUMBER"' in read(
+        "infra/jenkins/return-risk.Jenkinsfile"
+    )
+    for job, agents in (
+        ("coordinator", "coordinator"),
+        ("feature-api-agents", "data-agent model-agent"),
+    ):
+        text = read(f"infra/jenkins/{job}.Jenkinsfile")
+        assert "sync_agent_prompts.py --save out/agent-prompts-$BUILD_NUMBER.json" in text, job
+        failure = text.split("failure {", 1)[1]
+        assert (
+            f"sync_agent_prompts.py --revert out/agent-prompts-$BUILD_NUMBER.json {agents}'"
+            in failure
+        ), job

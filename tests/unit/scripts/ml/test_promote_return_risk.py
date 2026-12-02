@@ -1,11 +1,12 @@
 """Approval gate challenger → production, against an in-memory stand-in for MlflowClient."""
 
+import sys
 from datetime import UTC, datetime
 from types import SimpleNamespace as NS
 
 import pytest
 
-from scripts.ml.promote_return_risk import promote, show
+from scripts.ml.promote_return_risk import main, promote, show, unhandled_challenger
 
 NOW = datetime(2026, 11, 22, tzinfo=UTC)
 
@@ -89,3 +90,18 @@ def test_show_without_challenger_stops():
     """Nothing beat the baseline ⇒ the pipeline stops before asking anyone to approve."""
     with pytest.raises(SystemExit, match="no challenger"):
         show(Registry({"production": 3}))
+
+
+def test_watcher_starts_each_challenger_once(monkeypatch, capsys):
+    """release-watch: a new challenger is unhandled; `show --mark-build` tags it ⇒ never started again,
+    whatever that build's outcome. No challenger (after a promote) ⇒ nothing."""
+    reg = Registry({"production": 3, "challenger": 5}, tags={"5": {"beats_baseline": "true"}})
+    assert unhandled_challenger(reg) == "5"
+    # ci has no mlflow installed: main() imports MlflowClient from this stand-in module.
+    monkeypatch.setitem(sys.modules, "mlflow", NS(MlflowClient=lambda uri: reg))
+    main(["show", "--mark-build", "17"])
+    assert capsys.readouterr().out.strip() == "5" and reg.tags["5"]["cd_build"] == "17"
+    assert unhandled_challenger(reg) is None
+    reg.aliases["challenger"] = 6  # a newer training run
+    assert unhandled_challenger(reg) == "6"
+    assert unhandled_challenger(Registry({"production": 6})) is None

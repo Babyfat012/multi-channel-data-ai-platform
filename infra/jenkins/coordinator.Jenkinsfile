@@ -34,7 +34,8 @@ pipeline {
       steps {
         withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
           // System prompt: take the `production` version from Langfuse → ConfigMap agent-prompts (Agents read it via systemMessageFrom).
-          sh 'python3 scripts/llm/sync_agent_prompts.py'
+          // Keeps the prompts deployed before this run: a later failure publishes them again (post failure).
+          sh 'python3 scripts/llm/sync_agent_prompts.py --save out/agent-prompts-$BUILD_NUMBER.json'
         }
       }
     }
@@ -89,5 +90,12 @@ pipeline {
   }
   post {
     always { archiveArtifacts artifacts: 'out/agent-eval*.json*', allowEmptyArchive: true }
+    // Anti-repeat (D14): a prompt this run deployed and that failed goes back to its previous text on Langfuse,
+    // so release-watch does not start the job again for it. No-op when the run failed before syncing prompts.
+    failure {
+      withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
+        sh 'python3 scripts/llm/sync_agent_prompts.py --revert out/agent-prompts-$BUILD_NUMBER.json coordinator'
+      }
+    }
   }
 }
