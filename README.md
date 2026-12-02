@@ -6,6 +6,7 @@ A data and AI platform for a Seller selling on Amazon, TikTok Shop, Shopify, Wal
 
 - [What does the platform provide?](#what-does-the-platform-provide)
 - [Business problem](#business-problem)
+- [Data scale](#data-scale)
 - [Architecture](#architecture)
 - [Getting started](#getting-started)
 - [Documentation](#documentation)
@@ -33,6 +34,19 @@ A Seller sells on seven Storefronts: Amazon US/UK/DE, TikTok Shop US, Shopify, W
 
 The agent retrieves features, calls the prediction model and looks up the return policy through MCP. Details: [business domain](docs/shared/domain.md) and [terminology](docs/shared/terminology.md).
 
+## Data scale
+
+One generator run on AWS feeds every stage below; numbers come from the AWS run of 2026-10-27 to 2026-10-29.
+
+| Stage | Data processed | Source |
+|---|---|---|
+| Raw sources (S3 + PostgreSQL) | **141.8 GB** raw on S3, five Channels, 180 days. The "100 GB" mark is Amazon + Walmart + SKU = 100,012,790,412 bytes | [AWS receipt](docs/evidence/aws/data-platform-aws-20261027.json) |
+| Bronze (DP1) | Amazon 108,248,563 Orders, Walmart 10,949,058 Orders | [Orchestration](docs/data-platform/pipeline_orchestration.md#on-aws) |
+| Silver / Gold (DP2) | **227,200,303 Order Lines**: Amazon 153,849,901 · TikTok Shop 33,338,110 · Shopify 17,782,786 · Walmart 15,562,675 · Shopee 6,666,831 | [Orchestration](docs/data-platform/pipeline_orchestration.md#on-aws) |
+| Features / labels (DP3) | 227,200,303 feature rows; 179,436,428 labeled Order Lines | [Governance](docs/data-platform/data_governance.md#on-aws) |
+| Model training (Kubeflow) | 2‰ sample of labeled lines = **359,457 rows** (1% ran out of memory) | [Training](docs/ml-llm-platform/training_pipeline.md#on-aws) |
+| Warehouse (DP4) | Last 30 days, five Channels: 37,045,741 rows, 5,513 MB | [Storage](docs/data-platform/data_storage.md#on-aws) |
+
 ## Architecture
 
 Three diagrams cover Data + ML (sources through training and prediction), ML + LLM (chat, agents, tools and their feature, policy and model inputs), and CI/CD jobs with their steps.
@@ -41,7 +55,7 @@ Click a picture for the full-size PNG. All marketplace source data is simulated.
 
 **Data + ML** (EC2 + S3 + EKS)
 
-[![Data + ML architecture](docs/diagrams/architecture-data.png)](docs/diagrams/architecture-data.png)
+[![Data + ML architecture](docs/diagrams/architecture-data.png?v=2026-12-01)](docs/diagrams/architecture-data.png)
 
 **ML + LLM** (EC2 + S3 + EKS)
 
@@ -271,7 +285,7 @@ Run IDs and artifacts are kept in the validation docs to distinguish local resul
 - [Coordinator CI](docs/ml-llm-platform/agent_evaluation.md): the eval gate passes 12/12 on AWS (Jenkins #9) but **only scores routing** (whether `data_agent`/`model_agent` is called and a final answer is given), not numbers, because the 1.5B model often drops digits when copying them. One CPU-based LLM serves every Agent, so it is slow under overlapping load ([measurements](docs/ml-llm-platform/agent_evaluation.md#coordinator-on-aws-2026-11-04)).
 - [Detailed screenshots](docs/shared/aws_validation.md): Spark UI Union/Window dedup, Flink RUNNING and late arrival, DBeaver ERD, Helm rollback, and KEDA for Model Agent/Coordinator have screenshots or logs on AWS; Feature API, MCP and KServe scale 2→3→2, measured with short requests inside the cluster, not production load. MCP shares code and image with the Feature API but runs in a separate pod so it can scale and roll back independently.
 - [MLflow](docs/ml-llm-platform/training_pipeline.md): has Tags/Artifacts screenshots and a SHA-256 check of train/test against the tags on AWS; the link between an MLflow run and a KFP run is based on timestamps, because the KFP run ID is not recorded in MLflow.
-- [Stream features](docs/ml-llm-platform/stream_features.md): two PyFlink jobs (online → Redis, offline → Parquet on S3); `approved_returns_24h` on AWS is replayed from Gold labels at a measured rate of about 60 messages/second on EC2, an estimated ~2 hours for 401,129 messages. The two jobs run independently, so the two stores can temporarily diverge; delivery is at-least-once, and recovery may rewrite a batch. Event time must be in the Kafka record timestamp: if the producer does not set the timestamp, the windows are wrong. The `return-risk` model on AWS was trained before the feature had history, so it does not use this feature yet.
+- [Stream features](docs/ml-llm-platform/stream_features.md): two PyFlink jobs (online → Redis, offline → Parquet on S3); `approved_returns_24h` on AWS is replayed from Gold labels: 401,129 events in, 76/76 checkpoints succeeded, and all 1,004,354 Redis rows match an independent count. The two jobs run independently, so the two stores can temporarily diverge; delivery is at-least-once, and recovery may rewrite a batch. Event time must be in the Kafka record timestamp: if the producer does not set the timestamp, the windows are wrong. The `return-risk` model on AWS was trained before the feature had history, so it does not use this feature yet.
 - [Restarting EKS from 0 nodes](docs/shared/aws_deploy.md#restarting-eks-from-0-nodes): the Substrate valkey cluster keeps old pod IPs and must be re-joined with `cluster meet`; node IPs change, so Ansible must be re-run with `feast_redis` and `rag_pg`; `qwen`, scaled to 0 while idle, must be scaled back up before eval. Not automated yet. Redis and pgvector are reached through a single node IP, which changes when the node is replaced.
 - [Shopee partitioning](docs/data-platform/data_storage.md): monthly partitioning is applied by a maintenance rewrite; DP1 `createOrReplace` would rewrite daily partitions, so this is not yet pipeline behavior.
 

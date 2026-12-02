@@ -118,9 +118,9 @@ UI screenshots of the same run (Tags, Artifacts, Registry) are in the sections a
 The receipt records the earlier failed runs, caused by "OOM/reading the file store" (OOM = out of memory) and port-forward. In this successful run, KFP caching was disabled.
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-The local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 <!-- Purpose: pipeline that trains the return-risk model on Kubeflow + versioning in MLflow -->
 ## Training the return-risk model — Kubeflow Pipelines + MLflow
@@ -180,7 +180,7 @@ Fix: add the option `--sku-return-skew S`.
   `test_sku_return_skew_creates_learnable_signal`.
 - The small set with S = 1.0: the per-SKU return rate ranges from 7% to 54%, with the overall rate still about 29%.
 
-## Running locally
+## Running on kind (dev)
 
 ```bash
 docker compose --profile ml up -d mlflow                     # UI http://localhost:5050

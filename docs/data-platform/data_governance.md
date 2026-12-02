@@ -86,9 +86,9 @@ Limitations:
 - The UI sidebar is broken, but the dataset/Lineage/Quality pages in the screenshots still open.
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs (2026-10-13 to 2026-10-18)</summary>
 
-Local records keep their original environment and do not replace cloud evidence.
+The runs in [Evidence scope](#evidence-scope) and [Rerun evidence](#rerun-evidence) are dated 2026-10-13 to 2026-10-18 and use a smaller data scope than [On AWS](#on-aws): Amazon 10-day window (5,827,514 Orders), 10,194,358 Order Lines in Gold. Screenshots and numbers are kept as recorded; the full-scale figures (108,248,563 / 227,200,303) are in [On AWS](#on-aws).
 
 ## DataHub — lineage and data validation of DP1/DP2/DP3
 
@@ -136,9 +136,9 @@ record of completed runs, not an automated validation monitoring schedule.
 
 | Pipeline | Dataset in the screenshot | Upstream shown in Lineage | Validate SUCCESS |
 |---|---|---|---|
-| DP1 | `lakehouse.bronze.raw_amazon_orders_dp1` | Amazon JSONL → `ingest_amazon` → Bronze | Source = Bronze **5,827,514**, errors **0**, run `manual__2026-10-13T15:30:09+00:00` |
-| DP2 | `lakehouse.gold.fact_order_lines_dp2` | Five Silver tables → `build_gold_order_lines` → Gold | Silver = Gold **10,194,358**, errors **0**, duplicate keys **0**, run `manual__2026-10-14T03:53:52+00:00` |
-| DP3 | `lakehouse.gold.feat_order_line_return_dp3` | Gold fact → `build_return_features` → features | Gold = features **10,194,358**, errors **0**, duplicate keys **0**, run `manual__2026-10-14T04:11:15+00:00` |
+| DP1 | `lakehouse.bronze.raw_amazon_orders_dp1` | Amazon JSONL → `ingest_amazon` → Bronze | Source = Bronze **5,827,514**, errors **0**, run of 2026-10-13 |
+| DP2 | `lakehouse.gold.fact_order_lines_dp2` | Five Silver tables → `build_gold_order_lines` → Gold | Silver = Gold **10,194,358**, errors **0**, duplicate keys **0**, run of 2026-10-14 |
+| DP3 | `lakehouse.gold.feat_order_line_return_dp3` | Gold fact → `build_return_features` → features | Gold = features **10,194,358**, errors **0**, duplicate keys **0**, run of 2026-10-14 |
 
 The screenshots were taken from the `Lineage` and `Quality` tabs of the real UI. The Quality tab shows
 `AIRFLOW SPARK VALIDATE` and `1 Passing` for each representative dataset.
@@ -170,10 +170,10 @@ their code did not change.
 
 | Check | New run | Result |
 |---|---|---|
-| DP1 CDC `lakehouse.bronze.raw_walmart_cdc_v2` | `manual__2026-10-18T05:14:10+00:00` | Kafka = Bronze = unique offsets **4**; missing, extra, wrong payload, errors all **0** ([details](reference/cdc.md#cdc-v2-results)) |
-| DP3 `lakehouse.gold.feat_order_line_return_dp3` | `manual__2026-10-18T05:24:29+00:00` | Gold = features **10,194,358**; missing, extra, wrong event time, duplicate keys, errors all **0** |
+| DP1 CDC `lakehouse.bronze.raw_walmart_cdc_v2` | 2026-10-18 | Kafka = Bronze = unique offsets **4**; missing, extra, wrong payload, errors all **0** ([details](reference/cdc.md#cdc-v2-results)) |
+| DP3 `lakehouse.gold.feat_order_line_return_dp3` | 2026-10-18 | Gold = features **10,194,358**; missing, extra, wrong event time, duplicate keys, errors all **0** |
 
-The first DP3 run of the day (`manual__2026-10-18T05:16:26+00:00`) **failed**
+The first DP3 run of the day (2026-10-18) **failed**
 because the executor ran out of heap with only one Spark worker enabled. The `createOrReplace` command was
 aborted, so the old feature table stayed intact. With both workers enabled, as in the original configuration, the second
 run succeeded. The rerun is still the old DP3 on the old Gold, not yet
@@ -208,7 +208,7 @@ The `mysql:8.2` image at this pull had a 0-byte `/bin/bash`; the frontend image
 `v1.7.0.1` had many 0-byte Play JARs. The file
 [`infra/docker/datahub-compose.override.yml`](../../infra/docker/datahub-compose.override.yml)
 uses MySQL `8.0` and frontend `v1.6.0.2`, verified to work with GMS
-`v1.7.0.1`. This configuration serves the local proof; versions need to be aligned for a long-term
+`v1.7.0.1`. This configuration served the October 2026 proof; versions need to be aligned for a long-term
 deployment.
 
 ```bash

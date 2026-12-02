@@ -35,7 +35,7 @@ Agent ──► agentgateway /mcp ──► mcp-server (ns serving-api) ──HT
   e.g. `model rejected the input: invalid channel`.
 - **Each pod is Ready only when what it serves is loaded**: `feature-api` needs Feast, `policy-api` needs the RAG
   registry (`FEAST_RAG_REGISTRY`), `mcp-server` needs nothing.
-- **Local runs**: `API_SURFACE=all` serves every route in one process; the MCP server then calls back into the same
+- **Dev runs (kind / Compose)**: `API_SURFACE=all` serves every route in one process; the MCP server then calls back into the same
   process on `localhost:8000`.
 
 Deploy (kind by default; EKS with `PLATFORM_STORAGE=s3`, see [cloud setup](../shared/cloud_setup.md)):
@@ -155,7 +155,7 @@ With `--atomic`, if the new release does not come up within the timeout, Helm ro
 | Continuous load during both upgrades | **763 requests, 763 returned 200**, no errors |
 
 Final `helm history`: 13 `superseded`, 14 `failed`, 15 `deployed` (`Rollback to 13`). This is evidence for both requirements: rolling update without downtime and automatic fallback when the new release fails to start.
-The older record of the local run (583/583 requests, rollback revision 12 → 13) remains in the reference section below.
+The older record of the kind run (583/583 requests, rollback revision 12 → 13) remains in the reference section below.
 
 #### Feature API and MCP server autoscaling (KEDA)
 
@@ -209,9 +209,9 @@ How to read the numbers:
 - There were no errors.
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-The local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 <!-- Purpose: Web API that pulls SKU features from the ONLINE store, -->
 ## Web API for pulling features — ML Platform / LLM Platform
@@ -323,7 +323,7 @@ HTML report: [`evidence/load-test-feature-api-20261021.html`](../evidence/load-t
 Limitations:
 - Locust ran in the same container as the API (same 14 GB machine).
 - At that time the `sku_return_24h` view was not registered yet, so each request actually read Redis only once.
-- These numbers are a local baseline, not GKE numbers.
+- These numbers are a kind baseline, not EKS numbers.
 
 ## MCP tool
 
@@ -381,7 +381,7 @@ Feature values at that time were `null` because Redis had just restarted and had
 
 Image v3 adds `feast[postgres]`, `fastembed` and the model `BAAI/bge-small-en-v1.5` baked into the image
 (`RAG_MODEL_CACHE=/opt/models`); the Secret adds `FEAST_RAG_REGISTRY`, `RAG_PG_*`. Helm revision 14, 1 replica
-(`REPLICAS=1`, the local machine was short on RAM; rolling update/rollback was already demonstrated above with 2 replicas).
+(`REPLICAS=1`, the kind host was short on RAM; rolling update/rollback was already demonstrated above with 2 replicas).
 
 | Test | Result |
 |---|---|

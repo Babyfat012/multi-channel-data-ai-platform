@@ -68,9 +68,9 @@ Two problems hit while enabling it:
 The answer also mentions "Shopee 15 days" (from the 3rd chunk) even though the question did not ask about it: the small model summarizes the off-topic chunk too.
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-Local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 <!-- Purpose: RAG pipeline text → chunk → embedding → Feast (pgvector), -->
 ## RAG pipeline — LLM Platform
@@ -132,7 +132,7 @@ Verified: running `load` twice still leaves 29 rows in the online table.
 The validation results (receipt) are written to `out/receipts/rag/<run_id>/validate.json`. The `publish` step turns each check into an assertion
 in DataHub, and also registers the datasets (S3 raw, Parquet, pgvector table), the jobs for each DAG task, and the lineage edges connecting them.
 
-## Local results
+## Results on kind (2026-10-21)
 
 Each step was run in a Python 3.10 container (same version as Airflow), connected to real MinIO and pgvector.
 Result: 29 chunks from 6 documents, **all 6 checks at 0 (no violations)**, and the 3 sample questions all returned the right document
@@ -143,7 +143,7 @@ The attached numbers are cosine distances, smaller means closer: Common reasons 
 
 Problems hit and fixed:
 - Feast 0.66 does not accept the `vector_len` key in `feature_store.yaml` (the length is declared on the Field).
-- Feast defaults to `sslmode=require`, but local pgvector does not enable TLS. So `sslmode: disable` is set (switch it back on the cloud).
+- Feast defaults to `sslmode=require`, but the dev pgvector does not enable TLS. So `sslmode: disable` is set (switch it back on the cloud).
 - Postgres's `retrieve_online_documents_v2` picks the right top_k results but returns them unordered. So
   `search()` re-sorts them by `distance`.
 
@@ -160,7 +160,7 @@ Run `rag_local_202610211739`:
 | embed | success | 13 s (the model sits in the Airflow volume after the first run) |
 | load | success | 26 s (`feast apply` + `write_to_online_store`) |
 | validate | success | 11 s — 6/6 checks = 0, the 3 sample questions return the right document |
-| publish | skipped | Variable `platform_datahub_gms_url` not set (this local run had no DataHub; the publish step has run on AWS, see above) |
+| publish | skipped | Variable `platform_datahub_gms_url` not set (this kind run had no DataHub; the publish step has run on AWS, see above) |
 
 Receipt: [`evidence/rag-validate-airflow-20261021.json`](../evidence/rag-validate-airflow-20261021.json). CI/CD:
 [`infra/jenkins/rag-pipeline.Jenkinsfile`](../../infra/jenkins/rag-pipeline.Jenkinsfile).

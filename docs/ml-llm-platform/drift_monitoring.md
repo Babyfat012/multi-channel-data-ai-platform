@@ -65,23 +65,23 @@ The drift score uses JS (Jensen-Shannon) distance: 0 means the two distributions
 | `channel_shift` | 72,109 / 8,320 | **0.2028 > 0.2** | 0.0298 | **yes: seller_sku** |
 
 How to read it: the `stable` batch raises no alert. The `channel_shift` batch keeps only Shopee, so the SKU proportions change and the `seller_sku` column exceeds its threshold;
-the `label` column (return label) stays below its threshold. These numbers were measured on the AWS S3 data; the numbers from the local Sale batch are not used in their place.
+the `label` column (return label) stays below its threshold. These numbers were measured on the AWS S3 data; the numbers from the simulated Sale batch are not used in their place.
 
 ### Step by step with screenshots
 
-The process has four steps. The four screenshots right below were run **locally on simulated data** (60 days, 400 rows per day, the Shopee Channel concentrating on the second half of the SKU catalog).
+The process has four steps. The four screenshots right below were run **on simulated data (2026-11-04, dev machine)** (60 days, 400 rows per day, the Shopee Channel concentrating on the second half of the SKU catalog).
 The purpose is to show the process works before moving it to EKS. The JS scores in these screenshots are **not** the AWS measurements in the table above.
 
 1. **Reference and current data:** from `training_lines`, take the first 30 days as reference. For `stable`, the current data is the rest; for `channel_shift`, it is the rest but Shopee only.
 
-   ![Step 1 (local, simulated): the reference and current windows of stable and channel_shift, dates, row counts, positive labels, SKUs, Channels](../evidence/drift-data-local-20261104.png)
+   ![Step 1 (2026-11-04, simulated): the reference and current windows of stable and channel_shift, dates, row counts, positive labels, SKUs, Channels](../evidence/drift-data-local-20261104.png)
 2. **`stable` report:** Evidently compares each column with Jensen-Shannon distance. The batch has the same distribution, so no column exceeds its threshold.
 
-   ![Evidently stable (local, simulated): seller_sku no drift](../evidence/drift-stable-local-20261104.png)
+   ![Evidently stable (2026-11-04, simulated): seller_sku no drift](../evidence/drift-stable-local-20261104.png)
 
 3. **`channel_shift` report:** column `seller_sku` exceeds the 0.2 threshold, column `label` does not.
 
-   ![Evidently channel_shift (local, simulated): seller_sku drift, JS 0.649](../evidence/drift-channel_shift-local-20261104.png)
+   ![Evidently channel_shift (2026-11-04, simulated): seller_sku drift, JS 0.649](../evidence/drift-channel_shift-local-20261104.png)
 
 4. **Results table and alert** (same structure as `mle-drift-20261031.json`):
 
@@ -113,9 +113,9 @@ Note when reading the `channel_shift` screenshot: the `seller_sku` distribution 
 The key information is the Jensen-Shannon score and the `Detected` verdict. The `Alert` column in the summary table is the verdict for the whole comparison, not for each column.
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-Local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 <!-- Purpose: monitor model input data drift with Evidently, with a runnable proof. -->
 ## Data drift monitoring (Evidently)

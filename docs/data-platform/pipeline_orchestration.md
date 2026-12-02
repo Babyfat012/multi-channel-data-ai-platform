@@ -58,12 +58,12 @@ of the AWS runs below (the real screenshots are in the "Evidence on AWS" part).
 | Connection `platform_postgres` | No nightly task reads Walmart's database any more (Walmart arrives through CDC); the Connection stays for the configuration check and the one-off JDBC cutover comparison. The [operator](../../dags/platform_spark_operator.py) reads Connections at execution time and passes them to the job as environment variables |
 | Variable `platform_spark_packages` | Selects the Spark packages to load; Compose AWS provides the value through `AIRFLOW_VAR_PLATFORM_SPARK_PACKAGES` |
 | Variables `platform_dp1_amazon_source`, `platform_dp1_extra_source_root` | Point to the exports on S3; [Compose AWS](../../docker-compose.aws.yml) sets `s3a://${RAW_BUCKET}/order_snapshots/source-exports/channel=amazon/dataset=orders` and `s3a://${RAW_BUCKET}/order_snapshots/source-exports` respectively |
-| Variables `platform_dp1_amazon_window_days`, `platform_dp1_amazon_window_start` | Control Amazon's date window; Compose AWS sets `window_days=0` to read the full range, instead of the 10-day trial window of the local setup script |
+| Variables `platform_dp1_amazon_window_days`, `platform_dp1_amazon_window_start` | Control Amazon's date window; Compose AWS sets `window_days=0` to read the full range, instead of the 10-day trial window of the default setup script |
 | Table-name Variables `platform_dp1_*_table`, `platform_dp2_*_table`, `platform_dp3_gold_source_table`, `platform_dp3_feature_table` | Define the Bronze, Silver, Gold, SCD2 and feature tables for the corresponding ingest/build/validate tasks |
 | Variables `platform_warehouse_name`, `platform_lakekeeper_catalog_uri` | Read by the operator at execution time and passed as `WAREHOUSE_NAME` and `LAKEKEEPER_CATALOG_URI` so Spark can reach the Iceberg catalog |
 
 On AWS `PLATFORM_STORAGE=s3` is set, so the operator ignores the Connection `platform_minio` and the Variable
-`platform_minio_internal_endpoint` (these two are only used for MinIO locally).
+`platform_minio_internal_endpoint` (these two are only used for MinIO in the Compose dev stack).
 Spark and Iceberg get temporary credentials from the EC2 IAM role through IMDSv2 (the EC2 metadata service),
 per [Compose AWS](../../docker-compose.aws.yml). So no MinIO access key is needed for this S3 path.
 The Connection `platform_kafka` is used by the Kafka/CDC task group, not as a source for the batch DAGs DP1–DP3 described here.
@@ -97,7 +97,7 @@ A real example showing that the environment variable takes precedence over the v
 
 ![EC2 terminal: airflow variables get platform_feast_redis = 10.42.0.208:30379, Airflow/Spark containers Healthy](../evidence/aws/airflow-variable-feast-redis-resolved.png)
 
-The Connection/Variable lookup check in the reference section below was run **locally**.
+The Connection/Variable lookup check in the reference section below was run on 2026-10-15.
 
 ### DP1: sources → Bronze
 
@@ -172,13 +172,13 @@ This check is not yet a full proof of the PIT join (point-in-time join: joining 
 ![Session Manager EC2: fact_rows and feature_rows both 227,200,303, missing, extra and wrong_event_time all 0](../evidence/aws/dp3-validate-log-20261028.png)
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs (2026-10-13 to 2026-10-15)</summary>
 
-Local records keep their original environment and do not replace cloud evidence.
+The runs below are dated 2026-10-13 to 2026-10-15 and use a smaller data scope than [On AWS](#on-aws): Amazon 10-day window (5,827,514 Orders), Walmart 1,293,525 Orders, TikTok Shop / Shopify / Shopee 1,810 / 910 / 354 responses, 10,194,358 Order Lines in Gold. Screenshots and numbers are kept as recorded; the full-scale figures (108,248,563 Amazon Orders, 227,200,303 Order Lines) are in [On AWS](#on-aws).
 
 ## Verifying Connections/Variables and the Spark runtime
 
-The DAG `platform_runtime_config_check`, run `de_runtime_20261015`, completed **2/2
+The DAG `platform_runtime_config_check`, run on 2026-10-15, completed **2/2
 tasks success** from 14:41:51 to 14:42:02 UTC after reloading the configuration with
 `python3 -m scripts.data.setup_airflow`. `airflow dags list-import-errors --output json`
 returned `[]`. The [runtime manifest](../evidence/airflow-runtime-20261015.json) stores the state,
@@ -191,7 +191,7 @@ the timing of each task and two confirming log lines; it contains no credentials
 
 ![Graph checking configuration and Spark submit, two tasks success](../images/airflow/platform_runtime_config_check-graph-20261015.png)
 
-![Runtime Grid, run de_runtime_20261015 succeeded](../images/airflow/platform_runtime_config_check-grid-20261015.png)
+![Runtime Grid, the 2026-10-15 run succeeded](../images/airflow/platform_runtime_config_check-grid-20261015.png)
 
 This check confirms the lookup path and the new operator's execution; it does not rerun
 DP1/DP2/DP3 or check real data connections to MinIO/Kafka. Spark uses one
@@ -208,8 +208,8 @@ env -u POSTGRES_PASSWORD docker compose --profile airflow exec -T airflow airflo
 env -u POSTGRES_PASSWORD docker compose --profile airflow exec -T airflow airflow dags trigger platform_runtime_config_check
 ```
 
-`scripts/evidence/capture_airflow_runtime_evidence.py` exports the proof of the fixed run
-`de_runtime_20261015`; the script stops if the run has not succeeded on both tasks.
+`scripts/evidence/capture_airflow_runtime_evidence.py` exports the proof of the fixed
+2026-10-15 run; the script stops if the run has not succeeded on both tasks.
 
 ## Purpose
 
@@ -288,11 +288,11 @@ Do not put passwords in screenshots or docs. Capture the DAG's Graph/Grid when a
 are green, together with the logs of the Validate tasks showing source rows = Bronze rows and invalid rows = 0.
 Put the screenshots in `docs/images/airflow/` and explain the measurements right below each screenshot.
 
-### DP1 evidence
+### DP1 evidence (2026-10-13 · Amazon 10 days, Walmart JDBC)
 
 ![Airflow Graph of DP1, four tasks success](../images/airflow/dp1_bronze-graph.png)
 
-Graph of run `manual__2026-10-13T10:03:29+00:00` (earlier design, Walmart over JDBC): Spark loads Amazon into Bronze,
+Graph of the 2026-10-13 run (earlier design, Walmart over JDBC): Spark loads Amazon into Bronze,
 Validates Amazon, loads Walmart into Bronze, then Validates Walmart. All four tasks are
 `success`. The Validate logs record source row counts equal to target row counts: Amazon **5,827,514 = 5,827,514**,
 Walmart **1,293,525 = 1,293,525**, and **0 errors** for every Channel.
@@ -356,7 +356,7 @@ DP2 now has Gold, SCD2 and Validate in the run recorded in a later section.
 The condition `Order Line ≥ Order` only holds for the current generator data,
 where each Order has at least one product line; it does not prove each row's transformation is correct.
 
-Run `manual__2026-10-13T14:49:53+00:00` had all four tasks `success`:
+The 2026-10-13 run had all four tasks `success`:
 
 | Channel | Bronze Orders | Silver Order Lines | Invalid rows | Duplicate keys |
 |---|---:|---:|---:|---:|
@@ -368,7 +368,7 @@ and the existing Walmart table, not yet the full 180 days of Amazon.
 
 ![Airflow Graph of the DP2 Silver stage, four tasks success](../images/airflow/dp2_silver-graph.png)
 
-Graph of run `manual__2026-10-13T14:49:53+00:00`: two Silver jobs write in
+Graph of the 2026-10-13 run: two Silver jobs write in
 order, each followed immediately by Validate. Amazon produces 8,314,312 Order Lines from 5,827,514
 Orders; Walmart produces 1,875,607 from 1,293,525. Both Validates record **0 invalid rows**
 and **no duplicate keys**.
@@ -381,9 +381,9 @@ The screenshots were captured from the running UI with `python scripts/evidence/
 The script uses headless Chrome and the standalone account in the Airflow volume; the password
 does not appear in the command or screenshots.
 
-## Run with all five Channels
+## Run with all five Channels (2026-10-13 · three small Channel sources)
 
-DP1 `manual__2026-10-13T15:30:09+00:00` completed **10/10 tasks** at 15:35:57
+DP1 run of 2026-10-13 completed **10/10 tasks** at 15:35:57
 UTC, duration 5 minutes 47 seconds. The three new sources have response counts equal to the Bronze row counts:
 
 | Channel | Source JSONL | Bronze | Validate |
@@ -396,7 +396,7 @@ UTC, duration 5 minutes 47 seconds. The three new sources have response counts e
 
 ![Airflow Grid of DP1 for five Channels](../images/airflow/dp1_bronze-grid-five-channels.png)
 
-DP2 `manual__2026-10-13T15:36:21+00:00` completed **10/10 tasks** at 15:45:32
+DP2 run of 2026-10-13 completed **10/10 tasks** at 15:45:32
 UTC, duration 9 minutes 10 seconds. Amazon/Walmart keep their earlier Order Line counts of
 8,314,312 and 1,875,607. New logs for the other three Channels:
 
@@ -418,9 +418,9 @@ The new screenshots were captured with
 the screenshots of the earlier four-task run are kept separately to compare progress. DP2 then only
 proved the Silver stage; the Gold part of the later run is recorded below.
 
-## DP2 complete through Gold
+## DP2 complete through Gold (2026-10-14 · 10,194,358 Order Lines)
 
-Run `manual__2026-10-14T03:53:52+00:00` completed **12/12 tasks** at 04:10:23
+The 2026-10-14 run completed **12/12 tasks** at 04:10:23
 UTC. The ten Silver/Validate tasks of the five Channels were all `success`, followed by
 `build_gold_order_lines` and `validate_gold_order_lines`, also `success`. Gold has
 **10,194,358** Order Lines, exactly the total of the five Silver tables; Validate records **0
@@ -437,9 +437,9 @@ Order Lines in 86.6 seconds. The two Amazon tasks that had already succeeded wer
 
 ![Airflow Grid of DP2 with all 12 tasks](../images/airflow/dp2_silver-grid-gold-five-channels.png)
 
-## DP2 after adding Amazon SCD2
+## DP2 after adding Amazon SCD2 (2026-10-14)
 
-The same run `manual__2026-10-14T03:53:52+00:00` was continued after adding
+The same 2026-10-14 run was continued after adding
 `build_amazon_order_dim → validate_amazon_order_dim` between Gold Build and Gold
 Validate. The final result is **14/14 tasks success** at 04:50:03 UTC. The dimension
 holds 5,779,561 versions; Validate records `invalid=0`, `duplicate=0`,
@@ -455,9 +455,9 @@ Silver tasks that had already succeeded were not reloaded.
 
 ![Airflow Grid of DP2 with 14 tasks including SCD2](../images/airflow/dp2_silver-grid-scd2-five-channels.png)
 
-## DP3 offline features
+## DP3 offline features (2026-10-14 · 10,194,358 rows)
 
-Run `manual__2026-10-14T04:11:15+00:00` completed **2/2 tasks** at 04:13:31
+The 2026-10-14 run completed **2/2 tasks** at 04:13:31
 UTC. `build_return_features` produces 10,194,358 rows from Gold;
 `validate_return_features` confirms the count equals Gold, 0 invalid rows,
 0 duplicate keys and `PASS`. The features only use information known when the Order was placed, with
@@ -476,9 +476,9 @@ features at Order time.
 
 ![Airflow Grid of DP3 after SCD2](../images/airflow/dp3_features-grid-scd2-five-channels.png)
 
-## DP3 Walmart label bridge
+## DP3 Walmart label bridge (2026-10-14)
 
-Run `manual__2026-10-14T04:15:18+00:00` of `dp3_walmart_labels` completed
+The 2026-10-14 run of `dp3_walmart_labels` completed
 the Build/Validate task at 04:24:21 UTC. The separate label table has **1,319,345** rows,
 **0 duplicate keys and 0 invalid rows**. The first time the task failed because a Python UDF ran
 between a 3.11 driver and a 3.10 worker; after preparing the keys with host Python as

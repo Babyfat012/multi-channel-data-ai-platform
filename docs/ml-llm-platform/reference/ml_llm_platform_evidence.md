@@ -1,12 +1,12 @@
 # ML Platform / LLM Platform — evidence
 
-> **Final status on AWS:** [AWS validation status](../../shared/aws_validation.md). The table below is the local version (for comparison); rows that have AWS results are marked **On AWS** with a link.
+> **Final status on AWS:** [AWS validation status](../../shared/aws_validation.md). The table below is the kind / Compose version (for comparison); rows that have AWS results are marked **On AWS** with a link.
 
-The records in the table below come from the local environment (`kind` + Docker Compose). The limitations column distinguishes run results, configuration artifacts and things not yet verified. Newer AWS evidence lives in the "On AWS" / "On EKS" sections of the component docs and in the [AWS validation status](../../shared/aws_validation.md), including [CI/CD](../cicd.md#on-aws), [agent eval](../agent_evaluation.md#on-aws) and [drift](../drift_monitoring.md#on-aws-pipeline-a-2026-10-31).
+The records in the table below come from the dev environment (`kind` + Docker Compose). The limitations column distinguishes run results, configuration artifacts and things not yet verified. Newer AWS evidence lives in the "On AWS" / "On EKS" sections of the component docs and in the [AWS validation status](../../shared/aws_validation.md), including [CI/CD](../cicd.md#on-aws), [agent eval](../agent_evaluation.md#on-aws) and [drift](../drift_monitoring.md#on-aws-pipeline-a-2026-10-31).
 
 Receipts, logs and original screenshots keep the identifiers of the environment they ran in. The current configuration uses the `platform` prefix; historical results have not been rerun since the rename.
 
-| Component | Local record | Evidence / artifact | Limitations |
+| Component | kind / Compose record | Evidence / artifact | Limitations |
 |---|---|---|---|
 | LLM inference platform + benchmark | Partial | llama.cpp (instead of llm-d) — [agents](llm_platform_agents.md) | AWS: llama.cpp Qwen 1.5B CPU on EKS, benchmark at 6/3/4 threads — [agents](llm_platform_agents.md). llm-d needs a GPU, so it is not used |
 | Custom LLM model | Partial | Self-hosted Qwen2.5 GGUF — [agents](llm_platform_agents.md) | Uses an off-the-shelf GGUF; no evidence of custom fine-tuning yet |
@@ -25,14 +25,14 @@ Receipts, logs and original screenshots keep the identifiers of the environment 
 | Async concurrency | Recorded | `asyncio.gather` per view — [web-api](../web_api_mcp.md) | Within the scope of the linked doc |
 | MCP tool helm + rolling + fallback | Recorded | helm `--atomic` — [web-api](../web_api_mcp.md) | Within the scope of the linked doc |
 | Agent multi-replica + KEDA | Recorded | data-agent 2→3→2 — [evidence](../../evidence/keda-data-agent-20261021.txt) | Within the scope of the linked doc |
-| Agent in a Sandbox | **On AWS** | kagent 0.10 runs Agents in a sandbox through Agent Substrate (gVisor, valkey ×6, rustfs) — too heavy for 14 GB kind; what exists locally: an Agent cannot call the LLM, tools or other Agents except through agentgateway with an API key + `mcpAuthorization` — [agents](llm_platform_agents.md) | AWS Agent Substrate on EKS — [screenshot](../../evidence/aws/substrate-sandbox-agent-ui-20261031.png) |
+| Agent in a Sandbox | **On AWS** | kagent 0.10 runs Agents in a sandbox through Agent Substrate (gVisor, valkey ×6, rustfs) — too heavy for 14 GB kind; what exists on kind: an Agent cannot call the LLM, tools or other Agents except through agentgateway with an API key + `mcpAuthorization` — [agents](llm_platform_agents.md) | AWS Agent Substrate on EKS — [screenshot](../../evidence/aws/substrate-sandbox-agent-ui-20261031.png) |
 | Publish agent to the registry | Recorded | `scripts/llm/publish_agentregistry.py` — [agents](llm_platform_agents.md) | Within the scope of the linked doc |
 | Agent 2: online features + predict + RAG | Recorded | model-agent calls KServe `return-risk` + RAG — [agents](llm_platform_agents.md), [serving](../ml_inference_service.md) | chat screenshot |
 | MCP gateway + policy | Recorded | agentgateway `/mcp` — [agents](llm_platform_agents.md) | Within the scope of the linked doc |
 | A2A gateway + policy | Recorded | routing by `x-kagent-host` — [agents](llm_platform_agents.md) | Within the scope of the linked doc |
 | Coordinator multi-replica + scaling | Recorded | KEDA min 2 / max 3 on A2A requests at the gateway: 2→3→2 pods — [evidence](../../evidence/keda-coordinator-20261021.txt), [`coordinator-keda.yaml`](../../../infra/k8s/agents/coordinator-keda.yaml) | kagent UI chat screenshot |
 | Publish coordinator to the registry | Recorded | [agents](llm_platform_agents.md) | Within the scope of the linked doc |
-| Agent fleet / warm pool (substrate) | **On AWS** | Agent Substrate (kagent `controller.substrate`, gVisor WorkerPool, snapshot/rehydrate of idle agents) needs ate-system ~2–3 GB RAM — cannot run next to KFP/LLM on a 14 GB machine; locally replaced by controlled scale-to-0 (KEDA pause, scale qwen to 0) | AWS 6 Agents / 1 worker — [screenshot](../../evidence/aws/substrate-warmup-6-agents-1-worker-20261031.png) |
+| Agent fleet / warm pool (substrate) | **On AWS** | Agent Substrate (kagent `controller.substrate`, gVisor WorkerPool, snapshot/rehydrate of idle agents) needs ate-system ~2–3 GB RAM — cannot run next to KFP/LLM on a 14 GB machine; on kind replaced by controlled scale-to-0 (KEDA pause, scale qwen to 0) | AWS 6 Agents / 1 worker — [screenshot](../../evidence/aws/substrate-warmup-6-agents-1-worker-20261031.png) |
 | Unit test coverage | Recorded | 85 tests, `serving/app.py` 98% (fixtures + MagicMock/AsyncMock + httpx MockTransport) — [evidence](../../evidence/serving-coverage-20261021.txt), [screenshot: 86 tests, `app.py` 98%, total 96%](../../evidence/serving-coverage-20261031.png), [`test_app.py`](../../../serving/tests/test_app.py) | Coverage as of the report snapshot |
 | Equivalence partitioning / BVA | Recorded | boundary parametrize — `tests/unit/test_serve.py`, `test_agent_eval.py`, [web-api](../web_api_mcp.md) | Within the scope of the linked doc |
 | Mutation testing | Recorded | mutmut — [web-api](../web_api_mcp.md) | Within the scope of the linked doc |
@@ -78,6 +78,6 @@ code. Tests use fixtures + `MagicMock`/`AsyncMock` in place of Feast, and `httpx
 
 - Rerun CI/CD from the revision to verify, and save the Stage View, image digest and smoke/eval results.
 - Sandbox and the agent fleet warm pool have EKS screenshots: [SandboxAgent calling a tool](../../evidence/aws/substrate-sandbox-agent-ui-20261031.png), [6 Agents / 1 worker](../../evidence/aws/substrate-warmup-6-agents-1-worker-20261031.png). The LLM is Qwen 1.5B on CPU; do not read this as GPU proof.
-- [AWS EC2 + S3](../../shared/aws_deploy.md) serves the Data Platform; ML/LLM runs on EKS `platform-apps`. For the current AWS status see the [validation status](../../shared/aws_validation.md); the local table above keeps its historical scope.
+- [AWS EC2 + S3](../../shared/aws_deploy.md) serves the Data Platform; ML/LLM runs on EKS `platform-apps`. For the current AWS status see the [validation status](../../shared/aws_validation.md); the kind / Compose table above keeps its historical scope.
 
 [Docs index](../../README.md)

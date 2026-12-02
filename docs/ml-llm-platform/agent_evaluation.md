@@ -52,7 +52,7 @@ What is known for certain: one Qwen 1.5B model running on CPU, shared by every A
 
 `feature-api-agents.Jenkinsfile` runs all three tests (selected with the `EVAL_AGENT`, `EVAL_TASK` variables in `scripts/llm/eval_agent_ci.py`; the result file is `out/agent-eval-<agent>-<task>.jsonl`).
 
-Tried locally (kind cluster, a fake Feature API with fixed data, not real Redis/pgvector, not run on AWS): predict passed 4/4; policy passed 4/5 after tightening the prompt (3/5 before).
+Tried on kind (a fake Feature API with fixed data, not real Redis/pgvector, not run on AWS): predict passed 4/4; policy passed 4/5 after tightening the prompt (3/5 before).
 The remaining failure is because Qwen 1.5B writes the tool call out as text instead of actually calling the tool (the tool does not run). So the 0.95 policy gate may be red on AWS until the model calls tools more reliably.
 
 **Results on EKS** (Jenkins `feature-api-agents` #13, after splitting MCP into its own pod `feature-mcp`):
@@ -72,9 +72,9 @@ The threshold was not lowered to make the pipeline green: this is a limitation o
 ![Jenkins feature-api-agents #13: Data Agent 12/12, predict 12/12, policy 3/5, Eval agent stage red](../evidence/aws/jenkins-feature-api-agents-13-eval-20261109.png)
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-Local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 <!-- Purpose: eval harness for agents + regression gate; proof that it runs on both A/B branches. -->
 ## Agent eval harness and regression gate
@@ -157,7 +157,7 @@ This stage blocks the pipeline after the deploy, and **does not roll back the ag
 
 A SKU must have history to be scored. If no question can be scored, accuracy is 0 and the build is red.
 CI does not `flushall` or replace the Redis data in use; the operator prepares a labeled fixture (sample data) before running.
-The A/B evidence above comes from the local run. The Jenkins gate has run on AWS: see the [On AWS](#on-aws) section.
+The A/B evidence above comes from the kind run. The Jenkins gate has run on AWS: see the [On AWS](#on-aws) section.
 
 </details>
 

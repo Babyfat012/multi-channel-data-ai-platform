@@ -63,14 +63,14 @@ docker compose --profile stream exec -T kafka /opt/kafka/bin/kafka-console-consu
   --topic order_snapshots.return_events --from-beginning --max-messages 1 --property print.timestamp=true | cut -c1-40
 ```
 
-**Small local smoke run** on a Flink 2.2.1 cluster + real Kafka in Compose, submitted with `flink run -py`:
+**Small smoke run** on a Flink 2.2.1 cluster + real Kafka in Compose, submitted with `flink run -py`:
 - Job `ml-sku-return-24h-offline` in state RUNNING.
 - Sent 5 messages, 1 of them a duplicate. The job wrote a part file containing 51 windows.
 - Compared with an independently written count (without Flink) for windows closed by the watermark: **all 51/51 windows match**.
 - Flink's REST/UI shows all the metrics `duplicates_dropped`, `offline_rows_written`, `offline_batches_written`, `offline_last_window_end_ms`.
 - Error found during the real run (fixed): in PyFlink 2.2, the window and TTL constructors take the `Time` type, not `Duration`.
 
-**Full-scale rehearsal** locally: 401,129 messages, 2,000 SKUs, 3 partitions, real Redis, with the S3 API emulated by moto.
+**Full-scale rehearsal** (Compose, before EC2): 401,129 messages, 2,000 SKUs, 3 partitions, real Redis, with the S3 API emulated by moto.
 The first version had a silent bug: the watermark was generated **after** merging messages from all 3 partitions. The fast-reading partition pushed the watermark
 ahead of the slow-reading partitions, so messages from the slow partitions were treated as late and **dropped, while the job still reported
 RUNNING**. With only some windows closed, the result was already missing 1,193 windows, and 37,284 windows did not match the independent count (column `wrong_or_missing` of [`stream_feature_reconcile.py`](../../scripts/evidence/stream_feature_reconcile.py): wrong counts or missing windows).
@@ -118,7 +118,7 @@ the script recounts from the source data and compares with the Flink results, up
 
 The earlier check (up to 06-27 11:00) also matched 20,316/20,316 rows.
 
-**Limitation:** the check above stopped at 06-28 05:00, when the job had processed only about 40–48% of the messages. There is no check for the final window yet. The full-scale local rehearsal matched 114,638 windows before it stopped.
+**Limitation:** the check above stopped at 06-28 05:00, when the job had processed only about 40–48% of the messages. There is no check for the final window yet. The full-scale Compose rehearsal matched 114,638 windows before it stopped.
 
 <a id="on-aws-pipeline-a-2026-10-30"></a>
 ## Previous version: Flink SQL + pusher on AWS
@@ -148,8 +148,8 @@ Feature API EKS ──⑤ /features returns approved_returns_24h
 
 Three errors in the first run (fixed):
 
-1. **Trino read the local store by mistake.** The `docker compose` command ran without the AWS overlay file, so Trino used the MinIO catalog
-   of the local environment instead of S3. Fix: the runbook sets
+1. **Trino read the MinIO store by mistake.** The `docker compose` command ran without the AWS overlay file, so Trino used the MinIO catalog
+   of the Compose dev environment instead of S3. Fix: the runbook sets
    `COMPOSE_FILE=docker-compose.yml:docker-compose.aws.yml:docker-compose.aws-stream.yml` once for the whole session.
 2. **The replay command did not run.** `run feast-pusher` only enabled the `ml-stream` profile, so Compose reported
    "depends on undefined service kafka". Fix: add `--profile stream --no-deps`.
@@ -221,7 +221,7 @@ and run `tests/flink` inside the image → deploy → verify.
 
 - `DATA_STORAGE=s3` (AWS): Kafka + the Flink ML cluster; [`run_stream_feature_jobs.py`](../../scripts/ml/run_stream_feature_jobs.py)
   cancels jobs with the same name, then submits the 2 PyFlink jobs. Verify: exactly 2 jobs RUNNING.
-- Local: the Flink SQL variant A [`sku_return_feature_a.sql`](../../flink_jobs/ml/sku_return_feature_a.sql) + `feast-pusher`,
+- Compose dev stack: the Flink SQL variant A [`sku_return_feature_a.sql`](../../flink_jobs/ml/sku_return_feature_a.sql) + `feast-pusher`,
   submitted by [`run_sku_return_feature.py`](../../scripts/ml/run_sku_return_feature.py). Verify: 1 job `ml-sku-return-24h` RUNNING
   and the pusher running.
 

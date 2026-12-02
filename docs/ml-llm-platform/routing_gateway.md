@@ -47,9 +47,9 @@ Logs viewed in Grafana (Explore → Loki): [Observability](observability.md#on-e
 HTTPS Web API: [Swagger through `api.`](web_api_mcp.md#on-eks).
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-Local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 <!-- Purpose: NGINX Ingress for the LLM Platform services — HTTPS, basic auth, rate limit -->
 ## Gateway — NGINX Ingress, HTTPS, auth
@@ -74,7 +74,7 @@ helm --kube-context kind-platform install nginx-ingress oci://ghcr.io/nginx/char
 python3 -m scripts.shared.setup_ingress
 ```
 
-| Route | Host (local) | Protection | File |
+| Route | Host (kind) | Protection | File |
 |---|---|---|---|
 | Serving API (`/features`, `/chunks`, `/predict`) | `api.<node-ip>.sslip.io` | HTTPS, HTTP→HTTPS redirect, 50 r/s; internal CA only (Let's Encrypt HTTP-01 is not wired for the mergeable master) | [`serving-api.yaml`](../../infra/k8s/ingress/serving-api.yaml) |
 | kagent UI (agent test chat) | `agent.<node-ip>.sslip.io` | HTTPS + **basic auth** + **5 r/s, burst 10, 429** | [`agent-ui.yaml`](../../infra/k8s/ingress/agent-ui.yaml) |
@@ -104,7 +104,7 @@ GET https://registry.172-25-0-2.sslip.io:30443/       → 401 without password, 
 
 Reading the results: HTTP is redirected to HTTPS; the certificate is valid; every UI returns `401` without a password and is reachable with one; sending 40 concurrent requests with the password to the agent UI lets 11 requests through (`200`), and 29 are blocked by the rate limit (`429`).
 
-Local limitations:
+Limitations on kind:
 
 - The redirect points to port 443 instead of NodePort 30443.
 - The node IP changes every time the cluster is recreated; `scripts.shared.setup_ingress` must then be rerun.

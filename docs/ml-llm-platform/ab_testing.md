@@ -3,7 +3,7 @@
 
 A/B testing for Agents and LLM variants.
 
-Code / config: the design table below. AWS results have their own section; local numbers are kept only for comparison and do not replace the AWS evidence.
+Code / config: the design table below. AWS results have their own section; the kind results (2026-10-21) are kept for comparison and do not replace the AWS evidence.
 
 The idea of an A/B test: instead of replacing the old model right away, run the old version (A) and the new version (B) side by side, split traffic between them,
 watch the metrics, and only then decide. There are two tests: A/B between two Agents using different model configs, and A/B between two LLM variants on the inference platform.
@@ -33,8 +33,8 @@ The dashboard has six panels: split ratio, requests/second, p95 latency, output 
 Same design as above, run on EKS: branch A `qwen` (1.5B), branch B `qwen-small` (0.5B), split at agentgateway.
 
 **LLM, first run.** Load generated with `bench_llm.py --model platform-chat --concurrency 2`, stopped after 900 s because the CPU-hosted LLM is slow.
-Grafana **Data & AI Platform — A/B LLM + Agent** recorded 9.13 requests for the 1.5B branch and 8.07 requests for the 0.5B branch, consistent with a 1:1 ratio given the small sample.
-Within the screenshot's time window, p95 was about 10 s (1.5B) and 80 s (0.5B).
+Grafana **Data & AI Platform — A/B LLM + Agent** recorded 9.13 requests for the 0.5B branch and 8.07 requests for the 1.5B branch, consistent with a 1:1 ratio given the small sample.
+Within the screenshot's time window, p95 was about 80 s (1.5B) and 10 s (0.5B).
 
 ![Grafana on AWS: A/B LLM, requests and p95 by gen_ai_response_model for the 1.5B and 0.5B branches](../evidence/aws/grafana-ab-llm-20261031.png)
 
@@ -95,7 +95,7 @@ Limitations:
 - 12 SKUs is a small set.
 - The split route's result (2/6) is a mix of the two branches, not a separate measure of B.
 
-## Local results (kind) — recorded before AWS
+## Results on kind (2026-10-21)
 
 **LLM**: 40 requests, 2 concurrent, `max_tokens` 48 ([`ab-llm-20261021.jsonl`](../evidence/ab-llm-20261021.jsonl)):
 
@@ -114,8 +114,8 @@ The request counts from Prometheus match the client side (25/15). With a 1:1 rat
 
 ## Conclusion and decision
 
-**Keep A as the default.** B is faster (~25–45% faster locally, ~40% of the time per agent question on AWS), but the Agent eval harness ([`agent_evaluation.md`](agent_evaluation.md)) shows B is less
-accurate: on AWS **A 12/12, B 4/12** (local: A 12/12, B 11/12). The questions B got wrong were due to fabricated or miscopied numbers.
+**Keep A as the default.** B is faster (on AWS about 40% faster per agent question: 6.0 s vs 10.2 s; on kind 25–45% lower LLM latency), but the Agent eval harness ([`agent_evaluation.md`](agent_evaluation.md)) shows B is less
+accurate: on AWS **A 12/12, B 4/12** (kind, 2026-10-21: A 12/12, B 11/12). The questions B got wrong were due to fabricated or miscopied numbers.
 
 The initial hypothesis "B skips the tool call" is only partly right: B still calls the tool, but sometimes misreads or mixes up the numbers.
 B is only suitable for questions that do not need exact numbers. A CI gate set to `--min-accuracy 0.95` would block B.

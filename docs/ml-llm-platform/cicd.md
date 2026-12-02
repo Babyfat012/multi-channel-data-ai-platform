@@ -49,11 +49,11 @@ The Jenkins Stage View screenshot only shows whether each step is green or red. 
 For now the eval gate only blocks the pipeline after the deploy; when the eval fails, the just-deployed Agent is not rolled back automatically.
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-Local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
-<!-- Purpose: local Jenkins CI/CD for the ML Platform / LLM Platform: setup, configuration, jobs, secrets. -->
+<!-- Purpose: dev-setup Jenkins CI/CD for the ML Platform / LLM Platform: setup, configuration, jobs, secrets. -->
 ## CI/CD — Jenkins
 
 CI/CD (test, build and automated deploy) for the RAG pipeline, the MCP server with agents,
@@ -88,7 +88,7 @@ python3 -m scripts.shared.setup_jenkins    # UI http://localhost:8090, user admi
   working tree. So the `infra/jenkins/*` files must be committed before the first build.
 - **Use `network_mode: host` and put JENKINS_HOME at the same path as on the host**: builds call `docker compose` through
   the host's Docker socket, so every relative bind mount in the workspace must exist on the host at that exact path.
-- Builds run directly on the controller (1 executor). That is enough locally; on GKE, split them out to a separate agent.
+- Builds run directly on the controller (1 executor). That is enough for the dev setup; on GKE, split them out to a separate agent.
 
 ## Evidence
 
@@ -96,7 +96,7 @@ python3 -m scripts.shared.setup_jenkins    # UI http://localhost:8090, user admi
   `feature-api-agents`, `rag-pipeline`, `stream-features` and the two credentials `vault-ci-token`, `kind-kubeconfig`; all are created by JCasC.
 - Changing the admin password: delete `secret/platform/jenkins` and rerun `scripts.shared.setup_jenkins` (done once, login
   with the new password OK).
-- **Not built yet** (local record): the Jenkinsfiles had not been committed to `main`. This state has been superseded by the AWS results in the section below.
+- **Not built yet** (dev setup record): the Jenkinsfiles had not been committed to `main`. This state has been superseded by the AWS results in the section below.
 
 ## Publishing images through the local registry
 
@@ -156,7 +156,7 @@ Diagram D1 → D2: a push to `main` runs the tests in Jenkins. Job `ci` ([`ci.Je
 polls the repo every 5 minutes (`pollSCM H/5`, `jenkins.yaml`) and runs exactly what GitHub Actions runs
 (`.github/workflows/ci.yml`: uv sync, ruff, `check-registry`, pytest; a test keeps the two lists equal). It never builds or
 deploys: the deploy jobs stay manual until a staging step with approval exists. On EC2, every job clones the public GitHub
-repo (`CI_GIT_REMOTE`), replacing the hand-copied `out/platform.bundle`; locally the mounted repo stays the remote.
+repo (`CI_GIT_REMOTE`), replacing the hand-copied `out/platform.bundle`; in the Compose dev setup the mounted repo stays the remote.
 Polling, not a webhook: Jenkins listens on loopback behind SSM, GitHub cannot reach it. GitHub Actions still runs on every push
 and PR; the two overlap on purpose so the diagram's Jenkins step exists.
 
@@ -191,7 +191,7 @@ Promote → Deploy model, with [`scripts/ml/promote_return_risk.py`](../../scrip
 Limits: any logged-in Jenkins user may approve (`loggedInUsersCanDoAnything`); rolling a model back = rerun training or set the
 alias by hand to `previous_production`. Not run on Jenkins yet: structure checked by `tests/unit/test_registry_cicd.py`.
 If the score is below the threshold or there is no data to score, the build is red; this gate does not yet roll back the applied agent.
-Local record: **no evidence yet of a real Jenkins run** for the new registry/eval gate changes.
+Dev setup record: **no evidence yet of a real Jenkins run** for the new registry/eval gate changes.
 This state has been superseded by the AWS results below.
 
 </details>

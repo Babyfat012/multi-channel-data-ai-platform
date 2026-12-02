@@ -26,7 +26,7 @@ Code: [`llm.yaml`](../../infra/k8s/agents/llm.yaml) (A + EPP), [`ab-llm-small.ya
 [`agentgateway.yaml`](../../infra/k8s/agents/agentgateway.yaml), Jenkins [`llm-serving`](../../infra/jenkins/llm-serving.Jenkinsfile)
 (Deploy → [Smoke](../../scripts/llm/smoke_llm_serving.py) → A/B gate).
 
-**Evidence (local kind, not run on AWS):** [`llm-d-poc.yaml`](../../infra/k8s/agents/llm-d-poc.yaml) +
+**Evidence (kind, 2026-11-25, not run on AWS):** [`llm-d-poc.yaml`](../../infra/k8s/agents/llm-d-poc.yaml) +
 [`llm-d-poc-llamacpp.yaml`](../../infra/k8s/agents/llm-d-poc-llamacpp.yaml) are the same setup at laptop size
 (Qwen2.5-0.5B Q4 × 2, 4 slots × 1,024 tokens). [`llmd_poc_bench.sh`](../../scripts/llm/llmd_poc_bench.sh) (`ENGINE=llamacpp`)
 runs one shared-prefix load ([workload](../../infra/k8s/benchmark/llmd-poc-prefix.yaml): 8 groups × 512-token prefix × 3
@@ -194,10 +194,10 @@ Workload: [`llmd-inference-perf-qwen-cpu.yaml`](../../infra/k8s/benchmark/llmd-i
 and scaled down to suit CPU: three levels of 0.1 / 0.2 / 0.4 requests/second, 60 s each, prompt ~128 tokens, generating ~32 tokens.
 Run command and installation (Python 3.14, pinned commit): [`run_llmd_benchmark.sh`](../../scripts/evidence/run_llmd_benchmark.sh).
 
-**Compatibility check with llama.cpp (local, before running on EKS).** The llm-d-benchmark and inference-perf documentation does not list llama.cpp as
-a supported engine (only vLLM, SGLang, TGI), so it was tried locally first:
+**Compatibility check with llama.cpp (dev machine, 2026-11-04, before running on EKS).** The llm-d-benchmark and inference-perf documentation does not list llama.cpp as
+a supported engine (only vLLM, SGLang, TGI), so it was tried on a dev machine first:
 
-1. Run the llama.cpp container with the same pinned image as on EKS. The Qwen2.5-0.5B Q4_K_M model is used instead of 1.5B because it runs on a local machine, but with `--alias qwen2.5-1.5b-instruct`.
+1. Run the llama.cpp container with the same pinned image as on EKS. The Qwen2.5-0.5B Q4_K_M model is used instead of 1.5B because it fits a dev machine, but with `--alias qwen2.5-1.5b-instruct`.
 2. Run `inference-perf` (the core harness llm-d-benchmark uses) with the repo workload, one level of 0.5 requests/second for 20 s.
 
 | Check | Result |
@@ -209,7 +209,7 @@ a supported engine (only vLLM, SGLang, TGI), so it was tried locally first:
 | Run `inference-perf` | 10/10 succeeded, 0 errors; mean TTFT 0.51 s, mean TPOT 26 ms, mean request 1.32 s; output tokens counted client-side 31.7 vs server-side 32.7 |
 
 Full results: [`llmd-inference-perf-llamacpp-local-20261104.json`](../evidence/llmd-inference-perf-llamacpp-local-20261104.json).
-Conclusion: llama.cpp is compatible enough to run llm-d-benchmark. The numbers above were measured with the 0.5B model on a local machine, **not EKS numbers**, and are not for comparison with the tables below.
+Conclusion: llama.cpp is compatible enough to run llm-d-benchmark. The numbers above were measured with the 0.5B model on a dev machine (2026-11-04), **not EKS numbers**, and are not for comparison with the tables below.
 
 **Real run on EKS with llm-d-benchmark.** Run-only mode pointed at the Service `qwen.llm:8080` (llama.cpp, Qwen2.5-1.5B), harness `inference-perf`, workload
 [`llmd-inference-perf-qwen-cpu.yaml`](../../infra/k8s/benchmark/llmd-inference-perf-qwen-cpu.yaml), run from the admin machine with

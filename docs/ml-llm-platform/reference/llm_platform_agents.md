@@ -1,5 +1,5 @@
-<!-- Purpose: local Agent platform (LLM, agentgateway, kagent, Data Agent) — -->
-# Agent platform (local, kind `platform`)
+<!-- Purpose: Agent platform on kind (LLM, agentgateway, kagent, Data Agent) — -->
+# Agent platform (kind `platform`)
 
 ```
 kagent UI ─► Data Agent (kagent) ──/v1 (API key)──► agentgateway ──► llama.cpp Qwen2.5-1.5B (ns llm)
@@ -17,9 +17,9 @@ Deploy everything: `python3 -m scripts.llm.deploy_agents` (requires the cluster 
 | kagent (Helm values) | [`infra/k8s/agents/kagent-values.yaml`](../../../infra/k8s/agents/kagent-values.yaml) | `kagent` |
 | Data Agent + RemoteMCPServer | [`infra/k8s/agents/data-agent.yaml`](../../../infra/k8s/agents/data-agent.yaml) | `kagent` |
 
-## LLM server (local replacement for llm-d)
+## LLM server (CPU replacement for llm-d)
 
-The llm-d configuration needs a GPU. Locally we use the **llama.cpp server** (CPU), with an OpenAI-style API,
+The llm-d configuration needs a GPU. On kind we use the **llama.cpp server** (CPU), with an OpenAI-style API,
 model **Qwen2.5-1.5B-Instruct Q4_K_M** (file ~1 GB, RAM ~1.3 GB). Why this model: it is the smallest that still calls
 tools reliably. llm-d is reserved for when a GPU is available.
 
@@ -158,7 +158,7 @@ so KEDA controls it in the autoscaling step.
 | Question | Agent | Tool called | Result |
 |---|---|---|---|
 | "What are the return features of SKU sku-00002?" | data-agent | `get_sku_features(["sku-00002"])` | correct Feast numbers (labeled 0, rate null), 9.7 s |
-| "A buyer on tiktok_shop just ordered 3 units of sku-00002 for 30000 cents. What is the return risk?" | model-agent | `predict_return_risk(...)` with all 4 parameters correct | score 0.346, abstain (matches KServe `return-risk` v3), 14 s |
+| "A buyer on tiktok_shop just ordered 3 units of sku-00002 for 30000 cents. What is the return risk?" | model-agent | `predict_return_risk(...)` with all 4 parameters correct | score 0.346, abstain (matches KServe `return-risk` v3 on kind; EKS serves v1), 14 s |
 | "Can a TikTok Shop buyer get a refund without sending the item back?" | model-agent | `search_policy_chunks` | correct answer per the "Refund only" chunk |
 | "What is the return history of sku-00099?" | coordinator | `kagent__NS__data_agent` | routed correctly, answered from data-agent |
 | "Return risk of an order of 2 units of sku-00003 on amazon for 4500 cents?" | coordinator | `kagent__NS__model_agent` | score 0.3047 |
@@ -177,7 +177,7 @@ The gateway records A2A coordinator → child agent via the header-based route (
 
 ### Autoscaling with KEDA
 
-Prometheus 29.36.2 (server only) + KEDA 2.20.2. `ScaledObject data-agent`: min 2, max 3 (local), trigger
+Prometheus 29.36.2 (server only) + KEDA 2.20.2. `ScaledObject data-agent`: min 2, max 3 (kind), trigger
 Prometheus `sum(rate(agentgateway_requests_total{route="default/a2a-data-agent"}[1m]))`, threshold 0.5 requests/second
 per pod. Load of 3 requests/second (fetching the agent card via the header route) for 150 s:
 
@@ -217,7 +217,7 @@ Agent/LLM monitoring: [`docs/ml-llm-platform/observability.md`](../observability
 
 Agents take their system prompts from a prompt management tool. Langfuse **v2.95.11**
 ([`langfuse.yaml`](../../../infra/k8s/observability/langfuse.yaml), ns `observability`, next to Prometheus/Loki/Jaeger/Grafana) needs only Postgres ⇒ it uses the database `langfuse` on
-pgvector; v3+ also needs ClickHouse/Redis/S3, too heavy for a local machine.
+pgvector; v3+ also needs ClickHouse/Redis/S3, too heavy for a dev machine.
 
 ```
 Langfuse prompt platform-<agent> (version, label production)
@@ -236,7 +236,7 @@ kagent rebuilds the Agent config (Secret <agent>/config.json)
   "Always answer in English.") → ran sync → the coordinator's `config.json` contains the new sentence after ~20 s, with no redeploy.
 - Error encountered: 2 Langfuse pods ran the Prisma migration at the same time ⇒ the migration broke (P3009). Fix: `strategy: Recreate`,
   drop/recreate an empty database.
-- Local: Langfuse is scaled to 0 when not in use.
+- kind: Langfuse is scaled to 0 when not in use.
 
 ## Coordinator autoscaling
 
@@ -280,7 +280,7 @@ Known limitation: when the question does not state quantity/price, the 1.5B mode
 `1000000000000000`, exceeding the API limit ⇒ the tool fails and the Agent misinterprets it as "too little history"). Stating the price in the
 question gives the right result.
 
-**KEDA on EKS.** Same measurement as locally: 3 requests/second (agent card, no LLM call) to route `a2a-data-agent`
+**KEDA on EKS.** Same measurement as on kind: 3 requests/second (agent card, no LLM call) to route `a2a-data-agent`
 for 150 s ([log](../../evidence/aws/keda-data-agent-20261030.txt)):
 
 | Time | Load / pod | Pods |

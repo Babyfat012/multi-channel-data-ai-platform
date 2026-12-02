@@ -133,7 +133,7 @@ The script's pass threshold is **killed / total mutants >80%**. This calculation
 to killed. The manifest also records two calculations that exclude `no tests`, for comparison with the historical report.
 The script returns an error when there are unchecked mutants, when the run fails, when the result is empty, or when the score does not pass. A skip status is not counted as a pass.
 
-### Local result: files selected from Git diff
+### Result on the developer workstation: files selected from Git diff
 
 Comparing base `3cd3fcd` (`89cd44e^`) with head `89cd44e`: this commit adds/modifies 11 Python files,
 but only **`serving/app.py`** is within the Web API scope, so only this file is selected. The API tests and out-of-scope modules are listed
@@ -158,7 +158,7 @@ Evidence: [manifest and code SHA](../evidence/mutation-changed-serving-20261103.
 [run log](../evidence/mutation-changed-serving-20261103.txt),
 [per-mutant results](../evidence/mutation-changed-serving-results-20261103.txt),
 [configuration actually run](../evidence/mutation-changed-serving-config-20261103.toml).
-This is a local verification, limited to changed files within the Web API scope. It is not limited per line, and it is not a Jenkins/AWS run.
+This run was on the developer workstation, limited to changed files within the Web API scope. It is not limited per line, and it is not a Jenkins/AWS run.
 
 **Rerun, with a screenshot.** Same command and same two refs (`89cd44e^` .. `89cd44e`), finished in 2 minutes 20 seconds, exit code 0. The result is **identical to the previous run**:
 245 mutants, 219 killed, 14 no tests, 12 survived, 0 timeout (score 89.4%; excluding no tests 94.8%), same code SHA

@@ -109,9 +109,9 @@ The dashboard has been applied to the ConfigMap `grafana-dashboards-platform` on
 - **Success rate:** close to 100% for each Agent, dropping low exactly when the smoke run's 401s occurred.
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-The local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 <!-- Purpose: observability stack (metrics, logs, traces, LLM/agent telemetry) in kind, -->
 ## Observability — ML Platform / LLM Platform

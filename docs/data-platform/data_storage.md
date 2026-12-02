@@ -159,9 +159,9 @@ pages have to be read. These are EXPLAIN passes observed on EBS; the effect of t
 benchmark.
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier measurements (October 2026)</summary>
 
-Local records keep their original environment and do not replace cloud evidence.
+These measurements were made in October 2026, before the 2026-10-27 AWS load. Compaction ran on the full-period Amazon Bronze table (108,248,563 rows); the warehouse held only the Walmart slice (1,875,607 rows). The five-Channel warehouse (37,045,741 rows) and its EXPLAIN are in [On AWS](#on-aws).
 
 ## Data Storage — Iceberg compaction
 

@@ -17,7 +17,7 @@ The Data Platform runs Compose on EC2, with raw/lakehouse data in S3. ML/LLM run
 
 [AWS validation status and open gaps](shared/aws_validation.md) · [Data Platform evidence](data-platform/evidence.md).
 
-Screenshots are embedded in the component pages with an explanation of their purpose. `evidence/` holds receipts/logs/metrics; `images/` holds the original screenshots. Identifiers and figures of each run are kept unchanged. Local guides and pre-deployment notes are in the reference sections, with their own environment noted.
+Screenshots are embedded in the component pages with an explanation of their purpose. `evidence/` holds receipts/logs/metrics; `images/` holds the original screenshots. Identifiers and figures of each run are kept unchanged. kind / Compose guides and pre-deployment notes are in the reference sections, with their own environment noted.
 
 ## Shared documentation
 

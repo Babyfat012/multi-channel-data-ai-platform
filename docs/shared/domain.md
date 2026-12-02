@@ -91,7 +91,7 @@ The Seller side has **no clickstream** (views, carts), since that is the marketp
 | Problem | Details |
 |---|---|
 | **Skew** | Orders by Storefront: Amazon US 45%, TikTok Shop US 15%, Amazon UK 12%, Amazon DE 10%, Shopify 8%, Walmart US 7%, Shopee VN 3%. A few SKUs account for most of the sales (Zipf). 8 categories with different return rates, apparel about 22%, household goods about 4% |
-| **High cardinality** | 2,000 SKUs are kept. High cardinality is in the Order IDs (about 720 thousand), Order Line IDs (over 1 million), tracking numbers and per-Channel buyer IDs |
+| **High cardinality** | 2,000 SKUs are kept. High cardinality is in the Order IDs (about 102 million for Amazon alone), Order Line IDs (227,200,303 across five Channels in Gold), tracking numbers and per-Channel buyer IDs |
 | **Schema evolution** | From a fixed date, Amazon order data switches from the Orders v0 model to Orders 2026-01-01: renamed fields, changed structure, and new fields, so older partitions are null |
 | **Offline duplicates** | About 2% of rows are duplicated due to overlapping export days, including exact duplicates and newer corrected versions |
 | **Data drift** | (1) Covariate: a Prime Day-style sale abruptly changes the discount level and SKU distribution on the Amazon Storefronts. (2) Concept: TikTok livestreams almost double the apparel return rate while the features still look normal |

@@ -27,9 +27,9 @@ Result when sending load to `:predict` for 150 seconds: up to 3 pods after about
 ([log](../evidence/aws/return-risk-autoscale.txt), [screenshots in Agents](agents.md#model-agent-has-the-same-full-set-as-data-agent)).
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-Local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 <!-- Purpose: serve the return-risk model with KServe (model-inside-image) -->
 ## Serve model return-risk — KServe
@@ -69,7 +69,7 @@ Returns `{"predictions": [{"seller_sku", "score", "abstain", "reason", "model_ve
 | InferenceService (RawDeployment) | [`infra/k8s/ml/return-risk.yaml`](../../infra/k8s/ml/return-risk.yaml) |
 | Deploy: MLflow alias `production` → image → kind → apply | [`scripts/ml/deploy_return_risk.py`](../../scripts/ml/deploy_return_risk.py) |
 
-## Installing KServe (local)
+## Installing KServe on kind (dev)
 
 RawDeployment: no Knative/Istio needed, only cert-manager + the controller.
 
@@ -85,7 +85,7 @@ uv run --no-project --with mlflow-skinny==3.17.0 python -m scripts.ml.deploy_ret
 
 ## Evidence
 
-Deploy (kind, KServe v0.21.0 RawDeployment): `return-risk` READY = True, pod
+Deploy on kind (KServe v0.21.0 RawDeployment; EKS serves v1, see [On EKS](#on-eks)): `return-risk` READY = True, pod
 `return-risk-predictor-…` Running, image `platform-return-risk:v3` = MLflow `return-risk` v3 (alias
 `production`, PR-AUC 0.341 vs baseline 0.329 vs prevalence 0.312).
 

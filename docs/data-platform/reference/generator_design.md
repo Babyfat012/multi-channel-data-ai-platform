@@ -37,7 +37,7 @@ enforced just by having `dataset_version`; the current label logic is still v1.
 
 The generator produces sales data for one Seller (ACME) across 7 Storefronts on 5 Channels, so that the downstream components (Bronze, Silver, Gold, Feature Store, drift monitoring) have data with real problems to handle.
 
-Defaults: 2,000 SKUs, 180 days of history, about 4,000 Orders per day (about 720 thousand Orders, more than 1 million Order Lines). Every number is configurable; see [section 10](#10-configuration).
+Run on AWS ([`scale-100gb.yaml`](../../../configs/scale-100gb.yaml)): 2,000 SKUs, 180 days of history, 851,506 Orders per day, 141.8 GB raw on S3 and 227,200,303 Order Lines in Gold. Every number is configurable; see [section 10](#10-configuration).
 
 Out of scope for this phase: fees, settlement, advertising, FBA inventory, clickstream.
 
@@ -114,7 +114,7 @@ Pipelines and features only see the date the Channel provides, while the label u
 | Problem | How it is injected |
 |---|---|
 | **Skew** | Orders by Storefront: Amazon US 45%, TikTok Shop US 15%, Amazon UK 12%, Amazon DE 10%, Shopify 8%, Walmart US 7%, Shopee VN 3%. SKUs follow a Zipf distribution, with the parameter chosen so the best-selling SKU accounts for about 5% of Order Lines, giving the Spark job a clearly slow task. 8 categories with different return rates. Skewed geography: a few large cities account for most of each Storefront's Orders. Prime Day multiplies the Order volume on some days |
-| **High cardinality** | Keep 2,000 SKUs. High cardinality comes from `order_id` (about 720 thousand), `order_line_id` (more than 1 million), `tracking_number` (about 700 thousand), and per-Channel buyer IDs (see [section 9](#9-buyers-currency-and-time)) |
+| **High cardinality** | Keep 2,000 SKUs. High cardinality comes from `order_id` (about 102 million for Amazon alone), `order_line_id` (227,200,303 in Gold), `tracking_number`, and per-Channel buyer IDs (see [section 9](#9-buyers-currency-and-time)) |
 | **Schema evolution** | From a fixed date, Amazon order data switches from the Orders v0 model to Orders 2026-01-01. Both are official models. The 2026 shape has no new fields — every key maps back to a v0 key: renames (`AmazonOrderId` to `orderId`, `PurchaseDate` to `createdTime`, `OrderTotal` to `proceeds.grandTotal`, nested one level deeper), restructuring (`OrderStatus` to `fulfillment.status`, value `Shipped` to `SHIPPED`), type changes (`IsPrime` bool to a `programs` array; no information is lost because the array is empty when not Prime), and dropped keys (5 keys exist only in v0). Because key names change, a column that exists in only one shape is null in the other: `proceeds` is null in v0 partitions, `is_prime` is null in 2026 partitions, `programs` is null in v0 partitions |
 | **Duplicate 2%** | Overlapping export days (for example re-pulling the last 3 days to catch updates, like Amazon's `GET_FLAT_FILE_ALL_ORDERS_DATA_BY_LAST_UPDATE_GENERAL` report). There are identical copies and **revised copies** (same key, newer update time, newer status). Dedup must keep the latest copy, not just drop identical copies |
 

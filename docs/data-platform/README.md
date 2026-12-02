@@ -10,6 +10,19 @@ Each result states which environment it ran in and what limitations remain. A re
 
 ![AWS deployment architecture](../diagrams/architecture-data.png)
 
+## Data scale
+
+One generator run on AWS feeds every stage below; numbers come from the AWS run of 2026-10-27 to 2026-10-29.
+
+| Stage | Data processed | Source |
+|---|---|---|
+| Raw sources (S3 + PostgreSQL) | **141.8 GB** raw on S3, five Channels, 180 days. The "100 GB" mark is Amazon + Walmart + SKU = 100,012,790,412 bytes | [AWS receipt](../evidence/aws/data-platform-aws-20261027.json) |
+| Bronze (DP1) | Amazon 108,248,563 Orders, Walmart 10,949,058 Orders | [Orchestration](../data-platform/pipeline_orchestration.md#on-aws) |
+| Silver / Gold (DP2) | **227,200,303 Order Lines**: Amazon 153,849,901 · TikTok Shop 33,338,110 · Shopify 17,782,786 · Walmart 15,562,675 · Shopee 6,666,831 | [Orchestration](../data-platform/pipeline_orchestration.md#on-aws) |
+| Features / labels (DP3) | 227,200,303 feature rows; 179,436,428 labeled Order Lines | [Governance](../data-platform/data_governance.md#on-aws) |
+| Model training (Kubeflow) | 2‰ sample of labeled lines = **359,457 rows** (1% ran out of memory) | [Training](../ml-llm-platform/training_pipeline.md#on-aws) |
+| Warehouse (DP4) | Last 30 days, five Channels: 37,045,741 rows, 5,513 MB | [Storage](../data-platform/data_storage.md#on-aws) |
+
 ## Page index
 
 | Docs / evidence | Results and limitations |

@@ -52,9 +52,9 @@ Note: at this point the offline store of `sku_return_24h` is still empty. A succ
 were registered; it does not prove that the stream pusher wrote data. The stream run has its own evidence: [Streaming Feature](stream_features.md).
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-The local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 ### A/B batch publication (design implemented in code, not yet run on AWS)
 
@@ -124,7 +124,7 @@ The evidence below records the old incremental flow, which predates the A/B publ
 Iceberg Gold (lifecycle_fact_order_lines + lifecycle_label_segments)
    │ ① Spark: export_sku_daily_features.py — snapshot of each SKU at 00:00 UTC every day
    ▼
-Parquet  s3://platform/feature-store/sku_daily/          ← OFFLINE store (MinIO locally; AWS: S3)
+Parquet  s3://platform/feature-store/sku_daily/          ← OFFLINE store (MinIO in Compose; AWS: S3)
    │ ② feast apply — writes definitions to the registry s3://platform/feature-store/registry.db
    │ ③ publish_batch <end> — snapshot sku_daily into publications/releases/<id>/, load the FULL
    │   snapshot (≤ end) into the inactive Redis DB (1/2), reconcile every SKU, then flip the pointer
@@ -198,7 +198,7 @@ Limitations:
   online PyFlink job to run again before they have values.
 
 The Deployment uses the `Recreate` strategy: stop the old Pod before creating the new one, accepting a short interruption during updates
-and recovery. Deleting the PVC or the whole local cluster can still lose data; PVC/AOF do not replace backups. With the
+and recovery. Deleting the PVC or the whole kind cluster can still lose data; PVC/AOF do not replace backups. With the
 every-second sync policy, a sudden machine crash can lose roughly the last second of changes; see [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/).
 
 How to verify after each deployment:
@@ -224,10 +224,10 @@ The operator runs every step on the cloud. Vault S1 and endpoint D4 must be hand
 4. During the transition, DB0 may still hold old-style (legacy) batch features. Do not clear all of DB0 because stream shares it.
    Measure memory usage before deciding to clean up legacy data. Readers without the opt-in variable keep running the old flow.
 
-Checked locally: unit tests for publication and the API, integration tests with Redis 7.4 + Feast 0.66, and mutation tests.
+Checked on kind: unit tests for publication and the API, integration tests with Redis 7.4 + Feast 0.66, and mutation tests.
 These checks do not yet replace verification of S3/IAM, rollout and recovery on AWS.
 
-## Running locally
+## Running on kind (dev)
 
 RAM: enable only what you need. Do not run alongside DataHub.
 
@@ -276,7 +276,7 @@ docker compose --profile spark --profile airflow down
 
 ## Evidence
 
-Local run (fixture of 15 orders / 2 SKUs, Cutoff 2026-06-01):
+Run on kind (fixture of 15 orders / 2 SKUs, Cutoff 2026-06-01):
 
 | Run | `end` | `materialize_incremental` log | Result |
 |---|---|---|---|

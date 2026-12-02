@@ -21,7 +21,7 @@ How Vault runs on AWS:
 |---|---|
 | `agent-ui`, `ops-ui` | [`scripts.shared.setup_ingress`](../../scripts/shared/setup_ingress.py) generates them once, then reads them to create the htpasswd files for NGINX basic auth |
 | `postgres` | [`vault_env.sh`](../../scripts/shared/vault_env.sh), used by jobs and CI (Flink, Jenkins); never written to the repo |
-| `minio` | only used in the local setup (AWS uses an IAM role, there is no MinIO) |
+| `minio` | only used in the Compose dev setup (AWS uses an IAM role, there is no MinIO) |
 
 The screenshot below only prints the status, secret names and version information, **not the secret values**. It shows:
 
@@ -32,9 +32,9 @@ The screenshot below only prints the status, secret names and version informatio
 ![Vault on EC2: status unsealed 2.1.1, kv list secret/platform (agent-ui, minio, ops-ui, postgres), metadata agent-ui version 1](../evidence/aws/vault-status-kv-20261031.png)
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-Local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 <!-- Purpose: centralized secret management with HashiCorp Vault -->
 ## Centralized secrets — HashiCorp Vault
@@ -67,7 +67,7 @@ Secret flow: `scripts.shared.setup_vault` loads secrets from `.env` and the agen
 - **Server mode, not dev mode.** Dev mode keeps secrets in RAM and loses them on restart. Server mode writes them to a file.
   In exchange, after every restart Vault is **sealed** (locked), and `scripts.shared.setup_vault` must unseal it again.
 - **The unseal keys and root token** live in `out/vault/init.json` (gitignored, file mode 600). This is only acceptable
-  locally. On GKE: auto-unseal with Cloud KMS, and revoke the root token after setup.
+  in the dev setup. On GKE: auto-unseal with Cloud KMS, and revoke the root token after setup.
 - **Least privilege:** CI uses a token with the `platform-read` policy, which can only read `secret/data/platform/*`; the token has a renewal period of 768 hours.
 - Order in which scripts look for credentials: environment variables first, then Vault (if `VAULT_TOKEN` is set), and finally the `.env` file.
 

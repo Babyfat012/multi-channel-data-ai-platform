@@ -50,9 +50,9 @@ Operations:
 - To tear the environment down completely: back up first, then run `terraform destroy`, then check in the Console for remaining object versions in the buckets and leftover resources.
 
 <details>
-<summary>Reference: design, development guide and records from before the AWS deployment</summary>
+<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
 
-Local records keep their original environment and are not a substitute for cloud evidence.
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 <!-- Purpose: describe the AWS Terraform/Ansible, security decisions and where the IaC proof for measurements lives. -->
 ## What Terraform creates and why
