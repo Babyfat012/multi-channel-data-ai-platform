@@ -490,17 +490,18 @@ def jenkins_commands(name):
     return re.findall(r"sh '([^']+)'", read(f"infra/jenkins/{name}.Jenkinsfile"))
 
 
-def test_jenkins_ci_runs_exactly_what_github_actions_runs():
-    """Two CI runners on one repo must agree on green: same Python, same commands, same order."""
-    workflow = yaml.safe_load(read(".github/workflows/ci.yml"))
-    steps = workflow["jobs"]["contracts-and-tests"]["steps"]
-    python = next(s["with"]["python-version"] for s in steps if "setup-uv" in s.get("uses", ""))
-    actions = [
-        line.strip() for s in steps if "run" in s for line in s["run"].splitlines() if line.strip()
-    ]
-    assert actions[0] == "uv sync --frozen"
+def test_ci_lints_checks_contracts_tests_then_mutates_serving():
+    """Jenkins `ci` is the only CI runner: lint, contracts, pytest, then mutation on every serving/ module."""
+    assert not (ROOT / ".github/workflows").exists()
     tests = [c for c in jenkins_commands("ci") if c not in CONTRACT_PUBLISH]
-    assert tests == [f"uv sync --frozen --python {python}", *actions[1:]]
+    assert tests[:5] == [
+        "uv sync --frozen --python 3.12.13",
+        "uv run ruff format --check .",
+        "uv run ruff check .",
+        "uv run python -m spark_jobs.lib.data_contracts check-registry --contracts-dir contracts",
+        "uv run pytest -q",
+    ]
+    assert "run_changed_mutation --all" in tests[5] and len(tests) == 6
 
 
 CONTRACT_PUBLISH = {

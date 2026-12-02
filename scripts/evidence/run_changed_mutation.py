@@ -1,4 +1,5 @@
-"""Select the files changed between two commits and run mutmut on a Git snapshot in a temp directory."""
+"""Run mutmut on a Git snapshot in a temp directory: the files changed between two commits, or with --all every
+configured file (job `ci`)."""
 
 from __future__ import annotations
 
@@ -96,7 +97,12 @@ def run_logged(command, cwd, log):
 def main(argv=None):
     """Write the scope manifest before running; skip is not pass, a low score returns an error."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", required=True)
+    parser.add_argument("--base", help="Required unless --all")
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Mutate every configured file at head, not only the changed ones",
+    )
     parser.add_argument("--head", default="HEAD")
     parser.add_argument(
         "--output", type=Path, required=True, help="New directory to store the evidence"
@@ -108,8 +114,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.max_children < 1:
         parser.error("--max-children must be >= 1")
+    if not args.all and not args.base:
+        parser.error("--base is required unless --all")
     base = (
-        git(ROOT, "rev-parse", "--verify", "--end-of-options", args.base + "^{commit}")
+        None
+        if args.all
+        else git(ROOT, "rev-parse", "--verify", "--end-of-options", args.base + "^{commit}")
         .decode()
         .strip()
     )
@@ -120,18 +130,23 @@ def main(argv=None):
     )
     config_bytes = (ROOT / "pyproject.toml").read_bytes()
     config = tomllib.loads(config_bytes.decode())["tool"]["mutmut"]
+    # --all: every file at head (select_paths keeps the configured .py files); else the diff base..head.
     changed = (
-        git(
-            ROOT,
-            "diff",
-            "--no-renames",
-            "--diff-filter=AM",
-            "--name-only",
-            "-z",
-            base,
-            head,
-            "--",
-            "*.py",
+        (
+            git(ROOT, "ls-tree", "-r", "--name-only", "-z", head)
+            if args.all
+            else git(
+                ROOT,
+                "diff",
+                "--no-renames",
+                "--diff-filter=AM",
+                "--name-only",
+                "-z",
+                base,
+                head,
+                "--",
+                "*.py",
+            )
         )
         .decode()
         .split("\0")
@@ -144,7 +159,9 @@ def main(argv=None):
         "started_at": datetime.now(timezone.utc).isoformat(),
         "base": base,
         "head": head,
-        "comparison": "base tree to head tree; added/modified files; renames treated as delete/add",
+        "comparison": "every configured file at head"
+        if args.all
+        else "base tree to head tree; added/modified files; renames treated as delete/add",
         "scope": config["paths_to_mutate"],
         "changed_python_files": changed,
         "selected_files": selected,

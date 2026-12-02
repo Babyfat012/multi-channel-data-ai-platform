@@ -153,12 +153,11 @@ approval; see [the diagram notes](../diagrams/README.md).
 ### Commit → tests (job `ci`)
 
 Diagram D1 → D2: a push to `main` runs the tests in Jenkins. Job `ci` ([`ci.Jenkinsfile`](../../infra/jenkins/ci.Jenkinsfile))
-polls the repo every 5 minutes (`pollSCM H/5`, `jenkins.yaml`) and runs exactly what GitHub Actions runs
-(`.github/workflows/ci.yml`: uv sync, ruff, `check-registry`, pytest; a test keeps the two lists equal). It never builds or
+polls the repo every 5 minutes (`pollSCM H/5`, `jenkins.yaml`) and runs uv sync, ruff, `check-registry`, pytest and a
+mutation test on every `serving/` module (killed > 80%; `scripts/evidence/run_changed_mutation.py --all`). It never builds or
 deploys: the deploy jobs stay manual until a staging step with approval exists. On EC2, every job clones the public GitHub
 repo (`CI_GIT_REMOTE`), replacing the hand-copied `out/platform.bundle`; in the Compose dev setup the mounted repo stays the remote.
-Polling, not a webhook: Jenkins listens on loopback behind SSM, GitHub cannot reach it. GitHub Actions still runs on every push
-and PR; the two overlap on purpose so the diagram's Jenkins step exists.
+Polling, not a webhook: Jenkins listens on loopback behind SSM, GitHub cannot reach it. Jenkins is the only CI runner.
 
 ### Compose deploys roll back (rag-pipeline, stream-features)
 

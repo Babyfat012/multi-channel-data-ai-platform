@@ -6,7 +6,7 @@ Goal: a newcomer who opens a file can read it without wading through an essay.
 
 - `uv run ruff format .` handles line wrapping, indentation and quotes (max line length 100 characters).
 - `uv run ruff check --fix .` sorts imports, removes unused imports and catches a few common mistakes.
-- Both run in pre-commit and CI (`.github/workflows/ci.yml`). Configuration is in `pyproject.toml`.
+- Both run in pre-commit and CI (Jenkins job `ci`, `infra/jenkins/ci.Jenkinsfile`). Configuration is in `pyproject.toml`.
 
 ## Comments
 

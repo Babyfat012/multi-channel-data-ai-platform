@@ -644,7 +644,7 @@ def test_load_rag_wires_store_and_cache(monkeypatch):
     store, calls = object(), []
     monkeypatch.setenv("FEAST_RAG_REGISTRY", "s3://x/rag-registry.db")
     monkeypatch.setenv("RAG_MODEL_CACHE", "/models")
-    monkeypatch.setattr(pipeline, "_store", lambda: store)
+    monkeypatch.setattr(pipeline, "open_store", lambda: store)
     monkeypatch.setattr(
         pipeline,
         "search",

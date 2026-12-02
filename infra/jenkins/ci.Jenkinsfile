@@ -1,10 +1,8 @@
 // CI on every commit to main (diagram D1 → D2: Developer pushes to GitHub, Jenkins runs the tests). Polled every
-// 5 minutes (jenkins.yaml); tests only, no build and no deploy: the deploy pipelines stay manual until a staging
-// step with approval exists. Same commands as .github/workflows/ci.yml (tests/unit/test_registry_cicd.py keeps
-// them equal), so Jenkins and GitHub Actions cannot disagree about whether a commit is green.
+// 5 minutes (jenkins.yaml); tests only, no build and no deploy. The only CI runner: there is no GitHub Actions.
 pipeline {
   agent any
-  options { timestamps(); disableConcurrentBuilds(); timeout(time: 20, unit: 'MINUTES') }
+  options { timestamps(); disableConcurrentBuilds(); timeout(time: 40, unit: 'MINUTES') }
   stages {
     stage('Install') {
       steps { sh 'uv sync --frozen --python 3.12.13' }
@@ -20,6 +18,13 @@ pipeline {
     }
     stage('Pytest') {
       steps { sh 'uv run pytest -q' }
+    }
+    // Every configured serving/ module (pyproject [tool.mutmut]); red when killed / all mutants <= 80%.
+    stage('Mutation test serving/') {
+      steps {
+        sh 'uv run --no-project --python 3.12.13 --with-requirements serving/requirements-dev.txt python -m scripts.evidence.run_changed_mutation --all --output out/mutation-$BUILD_NUMBER'
+      }
+      post { always { archiveArtifacts artifacts: 'out/mutation-*/*', allowEmptyArchive: true } }
     }
     // Diagram "Publish contracts → DataHub": Jenkins only (GitHub Actions cannot reach the private DataHub), and only
     // when contracts/** changed. DataHub is not always on, so a failed publish marks this stage UNSTABLE and never turns

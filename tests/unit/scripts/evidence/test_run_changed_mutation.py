@@ -140,3 +140,30 @@ def test_manifest_skip_and_dry_run_do_not_execute_mutmut(tmp_path, monkeypatch, 
     assert manifest["status"] == ("planned" if dry_run else "skipped")
     assert manifest["selected_files"] == (["app.py"] if dry_run else [])
     assert "summary" not in manifest
+
+
+def test_all_selects_every_configured_file_at_head_without_base(tmp_path, monkeypatch):
+    """--all (job `ci`): every configured .py at head, tests excluded, no --base needed."""
+    import json
+
+    git(tmp_path, "init")
+    (tmp_path / "serving/tests").mkdir(parents=True)
+    for name in ("app.py", "policy.py"):
+        (tmp_path / "serving" / name).write_text("value = 1\n")
+    (tmp_path / "serving/tests/test_app.py").write_text("def test_ok(): assert True\n")
+    (tmp_path / "other.py").write_text("value = 1\n")
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.mutmut]\npaths_to_mutate = ["serving/"]\ntests_dir = ["serving/tests"]\n'
+    )
+    commit(tmp_path, "base")
+    monkeypatch.setattr(run_changed_mutation, "ROOT", tmp_path)
+    output = tmp_path / "evidence"
+    assert run_changed_mutation.main(["--all", "--dry-run", "--output", str(output)]) == 0
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest["base"] is None and manifest["status"] == "planned"
+    assert manifest["selected_files"] == ["serving/app.py", "serving/policy.py"]
+
+
+def test_base_is_required_without_all(tmp_path):
+    with pytest.raises(SystemExit):
+        run_changed_mutation.main(["--output", str(tmp_path / "out")])
