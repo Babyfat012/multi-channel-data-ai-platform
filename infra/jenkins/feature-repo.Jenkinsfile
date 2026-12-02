@@ -1,6 +1,6 @@
 // CI/CD for the Feast feature definitions (feature_store/): test → feast plan → feast apply.
 // Registering features is a code change, not a data change: this job runs when features.py / feature_store.yaml change,
-// started by hand like the other deploy jobs (the human approval). The nightly DAG ml_feature_materialize only loads data.
+// started by a green ci when they change (D4, scripts/shared/cd_targets.py). The nightly DAG ml_feature_materialize only loads data.
 // plan/apply run INSIDE the running Airflow container through the DAG's own run_feast(), so they use exactly the
 // registry, offline paths, Redis address and credentials of the data pipeline (Airflow Variables / Connections, EC2 IAM role).
 // No rollback: `feast apply` is declarative, so a bad apply is undone by reverting features.py and running this job again.

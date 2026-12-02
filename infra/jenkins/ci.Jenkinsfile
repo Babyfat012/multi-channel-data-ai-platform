@@ -1,5 +1,6 @@
 // CI on every commit to main (diagram D1 → D2: Developer pushes to GitHub, Jenkins runs the tests). Polled every
-// 5 minutes (jenkins.yaml); tests only, no build and no deploy. The only CI runner: there is no GitHub Actions.
+// 5 minutes (jenkins.yaml). The only CI runner: there is no GitHub Actions. ci itself builds and deploys nothing:
+// once green, its last stage starts the deploy jobs whose files changed (D4).
 pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds(); timeout(time: 40, unit: 'MINUTES') }
@@ -34,6 +35,20 @@ pipeline {
       steps {
         catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
           sh 'uv run --with acryl-datahub==1.7.0.14 python -m scripts.data.publish_datahub_contracts'
+        }
+      }
+    }
+    // D4: files changed since the last green ci (git plugin env) → deploy jobs (scripts/shared/cd_targets.py). Runs only
+    // when every stage above passed. wait: false ⇒ they queue behind ci on the single executor; no parameters ⇒
+    // their default parameters. Each deploy job checks out main again, so a newer commit may already be in it.
+    stage('Trigger CD') {
+      steps {
+        script {
+          def jobs = sh(returnStdout: true, script: 'python3 -m scripts.shared.cd_targets "$GIT_PREVIOUS_SUCCESSFUL_COMMIT" "$GIT_COMMIT"').trim()
+          for (job in (jobs ? jobs.split('\n') : [])) {
+            echo "Starting ${job}"
+            build job: job, wait: false
+          }
         }
       }
     }

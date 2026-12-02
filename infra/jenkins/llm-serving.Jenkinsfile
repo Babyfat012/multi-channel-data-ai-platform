@@ -1,5 +1,5 @@
 // LLM serving (diagram: "llm-serving"): model A = llama.cpp × 2 behind the llm-d EPP, branch B = llama.cpp 0.5B, both behind
-// agentgateway (infra/k8s/agents/llm.yaml, ab-llm-small.yaml, agentgateway.yaml). Manual job, like the other deploys.
+// agentgateway (infra/k8s/agents/llm.yaml, ab-llm-small.yaml, agentgateway.yaml). Started by a green ci (D4).
 // Deploy → Smoke (EPP sees every replica, one chat through gateway → EPP) → A/B gate (keep B only if it wins: scale B up,
 // eval A and B on the same SKUs, record keep/drop in agentregistry, B in or out of the gateway split, scale B down if it lost).
 // No automatic rollback: the replicas restart with Recreate, so a bad change is undone by reverting and rerunning.

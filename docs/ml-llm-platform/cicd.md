@@ -159,7 +159,11 @@ approval; see [the diagram notes](../diagrams/README.md).
 Diagram D1 → D2: a push to `main` runs the tests in Jenkins. Job `ci` ([`ci.Jenkinsfile`](../../infra/jenkins/ci.Jenkinsfile))
 polls the repo every 5 minutes (`pollSCM H/5`, `jenkins.yaml`) and runs uv sync, ruff, `check-registry`, pytest and a
 mutation test on every `serving/` module (killed > 80%; `scripts/evidence/run_changed_mutation.py --all`). It never builds or
-deploys: the deploy jobs stay manual until a staging step with approval exists. On EC2, every job clones the public GitHub
+deploys itself. Once green, its last stage `Trigger CD` (D4) lists the files changed since the last green `ci`
+(`GIT_PREVIOUS_SUCCESSFUL_COMMIT`), maps them to deploy jobs with
+[`scripts/shared/cd_targets.py`](../../scripts/shared/cd_targets.py) and starts those jobs without parameters (defaults from
+`PLATFORM_TARGET`). `docs/`, `tests/`, shared code such as `scripts/common.py` and `ml/` start nothing; `return-risk` is
+not in the table. The first green build has nothing to compare against and starts nothing. On EC2, every job clones the public GitHub
 repo (`CI_GIT_REMOTE`), replacing the hand-copied `out/platform.bundle`; in the Compose dev setup the mounted repo stays the remote.
 Polling, not a webhook: Jenkins listens on loopback behind SSM, GitHub cannot reach it. Jenkins is the only CI runner.
 

@@ -512,18 +512,19 @@ CONTRACT_PUBLISH = {
 
 
 def test_ci_publishes_contracts_only_on_contract_changes_and_never_turns_red():
-    """The Jenkins-only DataHub step: last, gated on contracts/**, and a DataHub outage only marks it UNSTABLE."""
+    """The Jenkins-only DataHub step: after every check, just before Trigger CD, gated on contracts/**, and a DataHub
+    outage only marks it UNSTABLE (so it never blocks deploys)."""
     text = read("infra/jenkins/ci.Jenkinsfile")
     stages = re.findall(r"stage\('([^']+)'\)", text)
-    assert stages[-1] == "Publish contracts to DataHub"
+    assert stages[-2:] == ["Publish contracts to DataHub", "Trigger CD"]
     publish = text[text.index("stage('Publish contracts to DataHub')") :]
     assert "when { changeset 'contracts/**' }" in publish
     assert "catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE')" in publish
     assert set(jenkins_commands("ci")) & CONTRACT_PUBLISH == CONTRACT_PUBLISH
 
 
-def test_only_ci_polls_and_it_never_deploys():
-    """Diagram D1 → D2: a commit runs the tests. No deploy without a human until staging/approval exists."""
+def test_only_ci_polls_and_deploys_only_through_its_last_stage():
+    """Diagram D1 → D2 → D4: a commit runs the tests; ci itself never deploys, its last stage starts deploy jobs."""
     config = read("infra/jenkins/jenkins.yaml")
     jobs = yaml.safe_load(config)["jobs"][0]["script"]
     names = ast.literal_eval(re.search(r"(\[[^\]]+\])\.each", jobs).group(1))
@@ -539,6 +540,15 @@ def test_only_ci_polls_and_it_never_deploys():
     commands = " ".join(jenkins_commands("ci"))
     for deploy in ("docker", "compose", "kubectl", "helm", "push_images", "deploy"):
         assert deploy not in commands, deploy
+    ci = read("infra/jenkins/ci.Jenkinsfile")
+    trigger = ci.split("stage('Trigger CD')", 1)[1]
+    assert "stage(" not in trigger  # last stage: only a fully green ci starts deploys
+    assert (
+        'python3 -m scripts.shared.cd_targets "$GIT_PREVIOUS_SUCCESSFUL_COMMIT" "$GIT_COMMIT"'
+        in trigger
+    )
+    assert "build job: job, wait: false" in trigger and "parameters" not in trigger
+    assert ci.count("build job:") == 1
 
 
 def test_platform_target_sets_every_deploy_default():
