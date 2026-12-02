@@ -3,13 +3,18 @@
 // Deploy → Smoke (EPP sees every replica, one chat through gateway → EPP) → A/B gate (keep B only if it wins: scale B up,
 // eval A and B on the same SKUs, record keep/drop in agentregistry, B in or out of the gateway split, scale B down if it lost).
 // No automatic rollback: the replicas restart with Recreate, so a bad change is undone by reverting and rerunning.
+// PLATFORM_TARGET (Jenkins global env, jenkins.yaml): local = Compose + kind; aws = docker-compose.aws.yml (S3, ECR, EKS).
+// Parameter defaults follow it, so a build started without parameters deploys to the machine Jenkins runs on.
+if (!(env.PLATFORM_TARGET in ['local', 'aws'])) error "PLATFORM_TARGET must be local or aws, got '${env.PLATFORM_TARGET}'"
+def AWS = env.PLATFORM_TARGET == 'aws'
+
 pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds(); timeout(time: 90, unit: 'MINUTES') }
   parameters {
-    string(name: 'TARGET_CONTEXT', defaultValue: 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
+    string(name: 'TARGET_CONTEXT', defaultValue: AWS ? env.PLATFORM_KUBE_CONTEXT : 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
     string(name: 'KUBE_CREDENTIAL', defaultValue: 'kind-kubeconfig', description: 'Jenkins file credential containing the target kubeconfig')
-    string(name: 'EVAL_SKUS', defaultValue: '', description: 'SKUs to evaluate both branches on; empty = local set sku-0000x, AWS (pipeline A) fills APP-…')
+    string(name: 'EVAL_SKUS', defaultValue: AWS ? env.PLATFORM_EVAL_SKUS : '', description: 'SKUs to evaluate both branches on; empty = local set sku-0000x, AWS (pipeline A) fills APP-…')
   }
   environment {
     KCTX = "${params.TARGET_CONTEXT}"

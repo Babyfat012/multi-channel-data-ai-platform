@@ -88,6 +88,10 @@ python3 -m scripts.shared.setup_jenkins    # UI http://localhost:8090, user admi
   working tree. So the `infra/jenkins/*` files must be committed before the first build.
 - **Use `network_mode: host` and put JENKINS_HOME at the same path as on the host**: builds call `docker compose` through
   the host's Docker socket, so every relative bind mount in the workspace must exist on the host at that exact path.
+- **`PLATFORM_TARGET` picks every job's parameter defaults**: `local` (`docker-compose.yml`: MinIO, `localhost:5001`,
+  `kind-platform`) or `aws` (`docker-compose.aws.yml`: S3, the ECR prefix `IMAGE_REGISTRY` from `.env`, the EKS context).
+  JCasC turns it into a Jenkins global env var, so a build started without parameters deploys to the machine Jenkins runs on;
+  any other value fails the build before a stage starts.
 - Builds run directly on the controller (1 executor). That is enough for the dev setup; on GKE, split them out to a separate agent.
 
 ## Evidence

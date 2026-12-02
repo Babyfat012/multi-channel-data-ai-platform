@@ -284,4 +284,11 @@ services:
       # Public repo: Jenkins polls/clones GitHub main directly, no credential; replaces the hand-copied git bundle.
       CI_GIT_REMOTE: https://github.com/Babyfat012/multi-channel-data-ai-platform.git
       AWS_REGION: ${AWS_REGION:?AWS_REGION_required}
+      # Parameter defaults of every Jenkinsfile: S3, ECR, the EKS context written by scripts/shared/setup_jenkins.py.
+      PLATFORM_TARGET: aws
+      PLATFORM_IMAGE_REGISTRY: ${IMAGE_REGISTRY:?IMAGE_REGISTRY_required}
+      PLATFORM_KUBE_CONTEXT: ${EKS_CLUSTER:-platform-apps}
+      PLATFORM_AWS_REGION: ${AWS_REGION:?AWS_REGION_required}
+      PLATFORM_LAKEHOUSE_BUCKET: ${LAKEHOUSE_BUCKET:?LAKEHOUSE_BUCKET_required}
+      PLATFORM_EVAL_SKUS: ${EVAL_SKUS:-}
     mem_limit: 1536m

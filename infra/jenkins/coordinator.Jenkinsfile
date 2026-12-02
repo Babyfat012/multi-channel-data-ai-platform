@@ -1,14 +1,19 @@
 // CI/CD Coordinator Agent: check manifest → prompt from Langfuse → register candidate → deploy → eval → promote to stable
 // in agentregistry → agent card via the A2A gateway.
 // Gateway API key taken from Vault (secret/platform/agentgateway) via the read-only token `vault-ci-token`.
+// PLATFORM_TARGET (Jenkins global env, jenkins.yaml): local = Compose + kind; aws = docker-compose.aws.yml (S3, ECR, EKS).
+// Parameter defaults follow it, so a build started without parameters deploys to the machine Jenkins runs on.
+if (!(env.PLATFORM_TARGET in ['local', 'aws'])) error "PLATFORM_TARGET must be local or aws, got '${env.PLATFORM_TARGET}'"
+def AWS = env.PLATFORM_TARGET == 'aws'
+
 pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds() }
   parameters {
-    string(name: 'TARGET_CONTEXT', defaultValue: 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
+    string(name: 'TARGET_CONTEXT', defaultValue: AWS ? env.PLATFORM_KUBE_CONTEXT : 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
     string(name: 'KUBE_CREDENTIAL', defaultValue: 'kind-kubeconfig', description: 'Jenkins file credential containing the target kubeconfig')
     string(name: 'EVAL_TIMEOUT', defaultValue: '600', description: 'Seconds to wait per eval question; the Coordinator calls the CPU LLM over many rounds. A short timeout abandons running sessions and piles load on the LLM (06/11: 180 s ⇒ 9/12)')
-    string(name: 'EVAL_SKUS', defaultValue: '', description: 'SKUs to evaluate agents on; empty = local set sku-0000x, AWS (pipeline A) fills APP-…')
+    string(name: 'EVAL_SKUS', defaultValue: AWS ? env.PLATFORM_EVAL_SKUS : '', description: 'SKUs to evaluate agents on; empty = local set sku-0000x, AWS (pipeline A) fills APP-…')
   }
   environment {
     EVAL_SKUS = "${params.EVAL_SKUS}"

@@ -1,14 +1,19 @@
 // CD return-risk model (diagram D11 → D13): show challenger vs champion → ML Engineer approves → move MLflow alias
 // `production` → deploy KServe (scripts/ml/deploy_return_risk.py reads that alias). Training (KFP) only sets
 // `challenger`; this pipeline is the ONLY writer of `production`, and disableConcurrentBuilds keeps it single.
+// PLATFORM_TARGET (Jenkins global env, jenkins.yaml): local = Compose + kind; aws = docker-compose.aws.yml (S3, ECR, EKS).
+// Parameter defaults follow it, so a build started without parameters deploys to the machine Jenkins runs on.
+if (!(env.PLATFORM_TARGET in ['local', 'aws'])) error "PLATFORM_TARGET must be local or aws, got '${env.PLATFORM_TARGET}'"
+def AWS = env.PLATFORM_TARGET == 'aws'
+
 pipeline {
   // No agent at the top: the Approve stage waits up to a day and must not hold the only executor (jenkins.yaml).
   agent none
   options { timestamps(); disableConcurrentBuilds() }
   parameters {
-    choice(name: 'DATA_STORAGE', choices: ['minio', 's3'], description: 's3 = Jenkins on EC2: the machine .env, S3 + Pod Identity on EKS')
-    string(name: 'IMAGE_REGISTRY', defaultValue: 'localhost:5001', description: 'Registry namespace prefix; use ECR for cloud')
-    string(name: 'TARGET_CONTEXT', defaultValue: 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
+    choice(name: 'DATA_STORAGE', choices: AWS ? ['s3', 'minio'] : ['minio', 's3'], description: 's3 = Jenkins on EC2: the machine .env, S3 + Pod Identity on EKS')
+    string(name: 'IMAGE_REGISTRY', defaultValue: AWS ? env.PLATFORM_IMAGE_REGISTRY : 'localhost:5001', description: 'Registry namespace prefix; use ECR for cloud')
+    string(name: 'TARGET_CONTEXT', defaultValue: AWS ? env.PLATFORM_KUBE_CONTEXT : 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
     string(name: 'KUBE_CREDENTIAL', defaultValue: 'kind-kubeconfig', description: 'Jenkins file credential containing the target kubeconfig')
   }
   environment {

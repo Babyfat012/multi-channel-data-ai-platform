@@ -4,6 +4,8 @@ aws_region: ap-southeast-1
 aws_runtime_profile: standard
 raw_bucket: CHANGE_ME
 lakehouse_bucket: CHANGE_ME
+# Terraform output `image_registry` (<account>.dkr.ecr.<region>.amazonaws.com/<prefix>).
+image_registry: CHANGE_ME
 # Terraform output `data_volume_id` (vol-...); the disk lives at
 # /dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_<id without the ->.
 data_volume_id: CHANGE_ME

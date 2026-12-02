@@ -1,17 +1,22 @@
 // CI/CD MCP server + Agent: test → build image Feature API (MCP tool) → helm --atomic
 // → sync system prompts from Langfuse → deploy Agents that use those MCP tools → smoke test via agentgateway. Secrets in Vault (secret/platform/*); Jenkins only holds
 // the read-only token `vault-ci-token` and `kind-kubeconfig`.
+// PLATFORM_TARGET (Jenkins global env, jenkins.yaml): local = Compose + kind; aws = docker-compose.aws.yml (S3, ECR, EKS).
+// Parameter defaults follow it, so a build started without parameters deploys to the machine Jenkins runs on.
+if (!(env.PLATFORM_TARGET in ['local', 'aws'])) error "PLATFORM_TARGET must be local or aws, got '${env.PLATFORM_TARGET}'"
+def AWS = env.PLATFORM_TARGET == 'aws'
+
 pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds() }
   parameters {
-    choice(name: 'DATA_STORAGE', choices: ['minio', 's3'], description: 'Use s3 and Pod Identity on EKS')
-    string(name: 'CLOUD_REGION', defaultValue: 'ap-southeast-1', description: 'AWS region for S3')
-    string(name: 'CLOUD_LAKEHOUSE_BUCKET', defaultValue: '', description: 'Required when DATA_STORAGE=s3')
-    string(name: 'IMAGE_REGISTRY', defaultValue: 'localhost:5001', description: 'Registry namespace prefix; use ECR for cloud')
-    string(name: 'TARGET_CONTEXT', defaultValue: 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
+    choice(name: 'DATA_STORAGE', choices: AWS ? ['s3', 'minio'] : ['minio', 's3'], description: 'Use s3 and Pod Identity on EKS')
+    string(name: 'CLOUD_REGION', defaultValue: AWS ? env.PLATFORM_AWS_REGION : 'ap-southeast-1', description: 'AWS region for S3')
+    string(name: 'CLOUD_LAKEHOUSE_BUCKET', defaultValue: AWS ? env.PLATFORM_LAKEHOUSE_BUCKET : '', description: 'Required when DATA_STORAGE=s3')
+    string(name: 'IMAGE_REGISTRY', defaultValue: AWS ? env.PLATFORM_IMAGE_REGISTRY : 'localhost:5001', description: 'Registry namespace prefix; use ECR for cloud')
+    string(name: 'TARGET_CONTEXT', defaultValue: AWS ? env.PLATFORM_KUBE_CONTEXT : 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
     string(name: 'KUBE_CREDENTIAL', defaultValue: 'kind-kubeconfig', description: 'Jenkins file credential containing the target kubeconfig')
-    string(name: 'EVAL_SKUS', defaultValue: '', description: 'SKUs to evaluate agents on; empty = local set sku-0000x, AWS (pipeline A) fills APP-…')
+    string(name: 'EVAL_SKUS', defaultValue: AWS ? env.PLATFORM_EVAL_SKUS : '', description: 'SKUs to evaluate agents on; empty = local set sku-0000x, AWS (pipeline A) fills APP-…')
   }
   environment {
     EVAL_SKUS = "${params.EVAL_SKUS}"

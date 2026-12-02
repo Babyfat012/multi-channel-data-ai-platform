@@ -354,7 +354,9 @@ def test_compose_pipelines_use_machine_env_and_pipeline_a_flink_on_aws():
     rag = (ROOT / "infra/jenkins/rag-pipeline.Jenkinsfile").read_text()
     stream = (ROOT / "infra/jenkins/stream-features.Jenkinsfile").read_text()
     for text in (rag, stream):
-        assert "choice(name: 'DATA_STORAGE', choices: ['minio', 's3']" in text
+        assert (
+            "choice(name: 'DATA_STORAGE', choices: AWS ? ['s3', 'minio'] : ['minio', 's3']" in text
+        )
         assert "install -m 600 /repo/.env .env" in text
         assert "-f docker-compose.yml -f out/ci-compose-images.yaml" not in text
         assert "cleanup { sh 'rm -f .env' }" in text  # always removed, but after the rollback
@@ -537,3 +539,37 @@ def test_only_ci_polls_and_it_never_deploys():
     commands = " ".join(jenkins_commands("ci"))
     for deploy in ("docker", "compose", "kubectl", "helm", "push_images", "deploy"):
         assert deploy not in commands, deploy
+
+
+def test_platform_target_sets_every_deploy_default():
+    """PLATFORM_TARGET (Compose → JCasC global env) picks each deploy job's defaults: a build without parameters
+    (started by ci, a webhook or a watcher) deploys to the machine Jenkins runs on; any other value fails the build."""
+    from tests.unit.infra.aws.test_aws_provision import ComposeLoader
+
+    def jenkins_env(path):
+        return yaml.load(read(path), Loader=ComposeLoader)["services"]["jenkins"]["environment"]
+
+    assert jenkins_env("docker-compose.yml")["PLATFORM_TARGET"] == "local"
+    aws = jenkins_env("docker-compose.aws.yml")
+    assert aws["PLATFORM_TARGET"] == "aws"
+    assert aws["PLATFORM_IMAGE_REGISTRY"] == "${IMAGE_REGISTRY:?IMAGE_REGISTRY_required}"
+    assert "IMAGE_REGISTRY={{ image_registry | quote }}" in read(
+        "infra/aws/ansible/roles/app/templates/env.j2"
+    )
+    casc_env = yaml.safe_load(read("infra/jenkins/jenkins.yaml"))["jenkins"][
+        "globalNodeProperties"
+    ][0]
+    keys = {item["key"] for item in casc_env["envVars"]["env"]}
+    assert {k for k in aws if k.startswith("PLATFORM_")} == keys
+    guard = "if (!(env.PLATFORM_TARGET in ['local', 'aws'])) error"
+    for path in (ROOT / "infra/jenkins").glob("*.Jenkinsfile"):
+        text = path.read_text()
+        if path.stem == "ci":
+            assert "PLATFORM_TARGET" not in text  # tests only, same on both targets
+            continue
+        assert guard in text and "def AWS = env.PLATFORM_TARGET == 'aws'" in text, path.stem
+        # No deploy target hardcoded as a plain default: each one goes through the AWS ? … : … switch.
+        for local in ("'localhost:5001'", "'kind-platform'", "choices: ['minio', 's3']"):
+            for line in text.splitlines():
+                if local in line:
+                    assert "AWS ?" in line, (path.stem, line)

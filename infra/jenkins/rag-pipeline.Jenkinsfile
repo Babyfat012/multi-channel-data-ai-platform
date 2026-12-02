@@ -24,12 +24,17 @@ from airflow.models import DagBag
 b = DagBag('/opt/airflow/dags', include_examples=False)
 assert 'ml_rag_ingest' in b.dags and not b.import_errors, b.import_errors"'''
 
+// PLATFORM_TARGET (Jenkins global env, jenkins.yaml): local = Compose + kind; aws = docker-compose.aws.yml (S3, ECR, EKS).
+// Parameter defaults follow it, so a build started without parameters deploys to the machine Jenkins runs on.
+if (!(env.PLATFORM_TARGET in ['local', 'aws'])) error "PLATFORM_TARGET must be local or aws, got '${env.PLATFORM_TARGET}'"
+def AWS = env.PLATFORM_TARGET == 'aws'
+
 pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds() }
   parameters {
-    string(name: 'IMAGE_REGISTRY', defaultValue: 'localhost:5001', description: 'Registry namespace prefix; use ECR for cloud')
-    choice(name: 'DATA_STORAGE', choices: ['minio', 's3'], description: 's3 = Jenkins on EC2: uses the machine .env + AWS overlay')
+    string(name: 'IMAGE_REGISTRY', defaultValue: AWS ? env.PLATFORM_IMAGE_REGISTRY : 'localhost:5001', description: 'Registry namespace prefix; use ECR for cloud')
+    choice(name: 'DATA_STORAGE', choices: AWS ? ['s3', 'minio'] : ['minio', 's3'], description: 's3 = Jenkins on EC2: uses the machine .env + AWS overlay')
   }
   environment {
     DATA_STORAGE = "${params.DATA_STORAGE}"

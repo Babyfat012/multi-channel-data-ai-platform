@@ -432,6 +432,7 @@ services:
       JENKINS_OPTS: --httpPort=8090
       CASC_JENKINS_CONFIG: /var/jenkins_casc/jenkins.yaml
       COMPOSE_PROJECT_NAME: platform
+      PLATFORM_TARGET: local  # parameter defaults of every Jenkinsfile (jenkins.yaml globalNodeProperties)
       JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-}
       VAULT_CI_TOKEN: ${VAULT_CI_TOKEN:-}
     volumes: ["/var/run/docker.sock:/var/run/docker.sock",

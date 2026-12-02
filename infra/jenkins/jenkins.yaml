@@ -12,6 +12,17 @@ jenkins:
   authorizationStrategy:
     loggedInUsersCanDoAnything:
       allowAnonymousRead: false
+  # Global env read by every Jenkinsfile for its parameter defaults (docker-compose.yml: local; docker-compose.aws.yml: aws
+  # + the ECR/EKS/S3 values below). Empty on local: those Jenkinsfiles use their local literals instead.
+  globalNodeProperties:
+    - envVars:
+        env:
+          - {key: PLATFORM_TARGET, value: "${PLATFORM_TARGET:-local}"}
+          - {key: PLATFORM_IMAGE_REGISTRY, value: "${PLATFORM_IMAGE_REGISTRY:-}"}
+          - {key: PLATFORM_KUBE_CONTEXT, value: "${PLATFORM_KUBE_CONTEXT:-}"}
+          - {key: PLATFORM_AWS_REGION, value: "${PLATFORM_AWS_REGION:-}"}
+          - {key: PLATFORM_LAKEHOUSE_BUCKET, value: "${PLATFORM_LAKEHOUSE_BUCKET:-}"}
+          - {key: PLATFORM_EVAL_SKUS, value: "${PLATFORM_EVAL_SKUS:-}"}
 credentials:
   system:
     domainCredentials:

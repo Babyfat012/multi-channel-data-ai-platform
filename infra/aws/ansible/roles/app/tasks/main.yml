@@ -5,6 +5,7 @@
       - aws_region is match('^[a-z]{2}-[a-z]+-[0-9]$')
       - raw_bucket != 'CHANGE_ME'
       - lakehouse_bucket != 'CHANGE_ME'
+      - image_registry is match('^[0-9]+[.]dkr[.]ecr[.][a-z0-9-]+[.]amazonaws[.]com/')
       - postgres_password != 'CHANGE_ME'
       - lakekeeper_encryption_key != 'CHANGE_ME'
       - postgres_password is match('^[A-Za-z0-9_-]{16,}$')

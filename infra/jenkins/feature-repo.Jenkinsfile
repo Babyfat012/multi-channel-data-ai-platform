@@ -12,11 +12,16 @@ FEAST_SH = { String command -> """
     "import sys; sys.path.insert(0, '/opt/airflow/dags'); from ml_feature_materialize import run_feast; run_feast('${command}')"
 """ }
 
+// PLATFORM_TARGET (Jenkins global env, jenkins.yaml): local = Compose + kind; aws = docker-compose.aws.yml (S3, ECR, EKS).
+// Parameter defaults follow it, so a build started without parameters deploys to the machine Jenkins runs on.
+if (!(env.PLATFORM_TARGET in ['local', 'aws'])) error "PLATFORM_TARGET must be local or aws, got '${env.PLATFORM_TARGET}'"
+def AWS = env.PLATFORM_TARGET == 'aws'
+
 pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds(); timeout(time: 20, unit: 'MINUTES') }
   parameters {
-    choice(name: 'DATA_STORAGE', choices: ['minio', 's3'], description: 's3 = Jenkins on EC2: uses the machine .env + AWS overlay')
+    choice(name: 'DATA_STORAGE', choices: AWS ? ['s3', 'minio'] : ['minio', 's3'], description: 's3 = Jenkins on EC2: uses the machine .env + AWS overlay')
   }
   environment {
     DATA_STORAGE = "${params.DATA_STORAGE}"
