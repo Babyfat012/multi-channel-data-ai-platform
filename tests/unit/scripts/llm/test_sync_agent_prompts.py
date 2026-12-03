@@ -42,3 +42,15 @@ def test_revert_without_saved_file_touches_nothing(tmp_path, monkeypatch, capsys
     monkeypatch.setattr(sync, "langfuse", None)  # would raise if called
     sync.revert(tmp_path / "missing.json", ["coordinator"])
     assert "nothing to revert" in capsys.readouterr().out
+
+
+def test_a_job_keeps_the_deployed_prompts_of_agents_it_does_not_evaluate():
+    """The coordinator job must not put live a new data-agent prompt no eval checked: data-agent and model-agent keep
+    their deployed text and version. An agent missing from the ConfigMap is synced anyway (it needs a prompt)."""
+    current = {
+        "data": {"data-agent": "OLD", "coordinator": "C1"},
+        "metadata": {"annotations": {"langfuse.platform/data-agent-version": "3"}},
+    }
+    assert sync.kept(current, ["coordinator"]) == {"data-agent": ("OLD", "3")}
+    assert sync.kept(current, list(sync.AGENTS)) == {}
+    assert sync.kept({}, ["coordinator"]) == {}  # first sync: everything from Langfuse

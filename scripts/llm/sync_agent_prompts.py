@@ -4,13 +4,16 @@ Agents read prompts via `systemMessageFrom` ⇒ changing a prompt = edit it on L
 `--seed`: create prompt `platform-<agent>` from infra/k8s/agents/prompts/<agent>.txt if Langfuse does not have it yet (first time).
 API keys are read from the Secret `kagent/langfuse-api`; Langfuse is called through a temporary port-forward.
 
+AGENT...: sync only these agents' prompts; the others keep the text deployed now. A Jenkins job names the agents it
+evaluates, so it never puts live a prompt of another agent that no eval checked (release-watch still sees that one as
+new and starts its own job). Without agents, or for an agent not in the ConfigMap yet, the prompt comes from Langfuse.
 `--push AGENT`: create a NEW version from the .txt file (label production) when its content differs from the current production version; then sync.
 `--save FILE`: before writing, keep the deployed prompts in FILE (the Jenkins job's input to `--revert`).
 `--revert FILE AGENT...`: a Jenkins job failed after this run deployed a new prompt ⇒ publish the saved prompt again as a new
 `production` version. Langfuse 2.x cannot move a label back to an old version through its API, so the old text comes
 back as a new version; release-watch compares texts, so it sees nothing new and does not start the job again.
 
-python scripts/llm/sync_agent_prompts.py [--seed] [--push coordinator] [--save FILE]
+python scripts/llm/sync_agent_prompts.py [--seed] [--push coordinator] [--save FILE] [AGENT...]
 python scripts/llm/sync_agent_prompts.py --revert FILE data-agent model-agent
 """
 
@@ -91,14 +94,30 @@ def publish(agent, text, auth):
     return call("POST", "/api/public/v2/prompts", auth, body)
 
 
-def deployed():
-    """{agent: prompt text} in the ConfigMap now; {} before the first sync."""
+def configmap():
+    """The ConfigMap kagent/agent-prompts as JSON; {} before the first sync."""
     out = subprocess.run(
         [*KC, "-n", "kagent", "get", "configmap", "agent-prompts", "-o", "json"],
         capture_output=True,
         text=True,
     )
-    return json.loads(out.stdout).get("data", {}) if out.returncode == 0 else {}
+    return json.loads(out.stdout) if out.returncode == 0 else {}
+
+
+def deployed():
+    """{agent: prompt text} in the ConfigMap now; {} before the first sync."""
+    return configmap().get("data", {})
+
+
+def kept(current, agents):
+    """{agent: (text, version)} deployed now for the agents this run does not sync."""
+    data = current.get("data", {})
+    notes = current.get("metadata", {}).get("annotations", {})
+    return {
+        a: (data[a], notes.get(f"langfuse.platform/{a}-version", ""))
+        for a in AGENTS
+        if a not in agents and a in data
+    }
 
 
 def to_revert(saved, now, live, agents):
@@ -139,7 +158,9 @@ def main():
     )
     parser.add_argument("--save", help="keep the deployed prompts in this file before writing")
     parser.add_argument("--revert", help="saved file of a failed run; agents follow")
-    parser.add_argument("agents", nargs="*", help=f"with --revert: some of {', '.join(AGENTS)}")
+    parser.add_argument(
+        "agents", nargs="*", help=f"only these agents (default all): {', '.join(AGENTS)}"
+    )
     args = parser.parse_args()
     if set(args.agents) - set(AGENTS):
         parser.error(f"unknown agents {sorted(set(args.agents) - set(AGENTS))}")
@@ -147,8 +168,14 @@ def main():
         revert(args.revert, args.agents or AGENTS)
         return
     prompts, versions = {}, {}
+    keep = kept(configmap(), args.agents or AGENTS)
+    for agent, (text, version) in keep.items():
+        prompts[agent], versions[agent] = text, version
+        print(
+            f"platform-{agent}: kept as deployed (version {version or '?'}), not synced by this run"
+        )
     with langfuse() as auth:
-        for agent in AGENTS:
+        for agent in (a for a in AGENTS if a not in keep):
             name = f"platform-{agent}"
             status, data = production(agent, auth)
             if status == 404 and args.seed:

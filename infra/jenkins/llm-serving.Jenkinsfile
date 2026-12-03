@@ -89,5 +89,7 @@ pipeline {
         }
       }
     }
+    // This build's kept revisions; cleanup runs after failure, so the rollback has used them.
+    cleanup { sh 'rm -f out/llm-$BUILD_NUMBER-*.rev' }
   }
 }

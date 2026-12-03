@@ -24,7 +24,9 @@ FEAST_SH = { String dir, String args -> """
   exit \$rc
 """ }
 // The Feature API's views (serving/features.py VIEWS) for one SKU: the registry resolves them and Redis answers.
-CHECK_ARGS = "'get-online-features', '-e', 'seller_sku=sku-00001', " +
+// The SKU exists on the target: AWS = the first of PLATFORM_EVAL_SKUS (pipeline A), local = the generated sku-00001.
+CHECK_SKU = env.PLATFORM_TARGET == 'aws' && env.PLATFORM_EVAL_SKUS ? env.PLATFORM_EVAL_SKUS.split(',')[0].trim() : 'sku-00001'
+CHECK_ARGS = "'get-online-features', '-e', 'seller_sku=${CHECK_SKU}', " +
   "'-f', 'sku_return_daily:labeled_count_90d', '-f', 'sku_return_daily:positive_count_90d', " +
   "'-f', 'sku_return_daily:return_or_refund_rate_90d', '-f', 'sku_return_24h:approved_returns_24h'"
 

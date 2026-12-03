@@ -47,7 +47,8 @@ pipeline {
         withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
           // System prompt: take the `production` version from Langfuse → ConfigMap agent-prompts (Agents read it via systemMessageFrom).
           // Keeps the prompts deployed before this run: a later failure publishes them again (post failure).
-          sh 'python3 scripts/llm/sync_agent_prompts.py --save out/agent-prompts-$BUILD_NUMBER.json'
+          // Only the prompts this job evaluates; another agent's new prompt waits for its own job.
+          sh 'python3 scripts/llm/sync_agent_prompts.py --save out/agent-prompts-$BUILD_NUMBER.json coordinator'
         }
       }
     }
@@ -118,5 +119,7 @@ pipeline {
         }
       }
     }
+    // This build's saved release and prompts; cleanup runs after failure, so the rollback has used them.
+    cleanup { sh 'rm -rf out/release-$BUILD_NUMBER out/agent-prompts-$BUILD_NUMBER.json' }
   }
 }

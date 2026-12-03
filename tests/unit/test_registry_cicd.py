@@ -605,7 +605,9 @@ def test_release_watch_polls_mlflow_and_langfuse_and_starts_each_release_once():
         ("feature-api-agents", "data-agent model-agent"),
     ):
         text = read(f"infra/jenkins/{job}.Jenkinsfile")
-        assert "sync_agent_prompts.py --save out/agent-prompts-$BUILD_NUMBER.json" in text, job
+        assert (
+            f"sync_agent_prompts.py --save out/agent-prompts-$BUILD_NUMBER.json {agents}'" in text
+        ), job
         failure = text.split("failure {", 1)[1]
         assert (
             f"sync_agent_prompts.py --revert out/agent-prompts-$BUILD_NUMBER.json {agents} ||"
@@ -651,6 +653,10 @@ def test_agent_jobs_restore_the_release_that_ran_before(job, deploy, smoke):
         assert "RELEASE = 'configmap/agent-prompts agent/coordinator'" in text
     assert [failure.index(step) for step in order] == sorted(failure.index(step) for step in order)
     assert "agent_release.sh save out/release-\\$BUILD_NUMBER ${RELEASE}" in text
+    cleanup = (
+        "cleanup { sh 'rm -rf out/release-$BUILD_NUMBER out/agent-prompts-$BUILD_NUMBER.json' }"
+    )
+    assert text.index("failure {") < text.index(cleanup)  # after the rollback, never before it
 
 
 def fake_tools(tmp_path, tools):
@@ -749,6 +755,9 @@ def test_feature_repo_checks_and_applies_the_last_good_definitions_on_failure():
     ]
     assert [failure.index(s) for s in steps] == sorted(failure.index(s) for s in steps)
     assert "cleanup { sh 'rm -f .env' }" in text
+    # The checked SKU must exist on the target: AWS reads pipeline A's SKUs.
+    assert "'-e', 'seller_sku=${CHECK_SKU}'" in text
+    assert "env.PLATFORM_EVAL_SKUS.split(',')[0].trim() : 'sku-00001'" in text
 
 
 def serving_views():
@@ -774,3 +783,6 @@ def test_llm_serving_rolls_back_qwen_and_epp_only_for_deploy_or_smoke():
         and "sh UNDO_SH" in failure
     )
     assert "rollout undo deploy/\\$d --to-revision=" in text and "for d in qwen epp" in text
+    assert text.index("sh UNDO_SH") < text.index(
+        "cleanup { sh 'rm -f out/llm-$BUILD_NUMBER-*.rev' }"
+    )
