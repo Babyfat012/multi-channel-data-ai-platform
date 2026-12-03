@@ -1,18 +1,23 @@
 """Deploy the model holding the `production` alias in MLflow to KServe (InferenceService return-risk).
 
 Flow: MLflow alias → S3 artifact URI → KServe `STORAGE_URI`; the storage-initializer downloads the model at pod start.
-The image only carries code, so changing the model needs no rebuild. Needs the MLflow client:
+The image only carries code, so changing the model needs no rebuild. After Ready the deploy is checked: every predictor
+pod runs that STORAGE_URI and one /predict answers with that model version (otherwise exit 1). Needs the MLflow client:
 
     uv run --no-project --with mlflow-skinny==3.17.0 python -m scripts.ml.deploy_return_risk
 
 Env: MODEL_VERSION (deploy this version, bypassing the production gate: infra smoke tests only),
 PLATFORM_STORAGE=minio (kind, default) | s3 (EKS: KCTX, REGISTRY=ECR, LAKEHOUSE_BUCKET, AWS_REGION),
-TRAIN_IMAGE, TAG, MLFLOW_TRACKING_URI / MLFLOW_PORT. Values exported in the shell win over .env.
+TRAIN_IMAGE, TAG, MLFLOW_TRACKING_URI / MLFLOW_PORT, CHECK_SKU (sku-00001). Values exported in the shell win over .env.
 """
 
 import hashlib
+import json
 import os
+import subprocess
 import sys
+import time
+import urllib.request
 
 from scripts.common import ROOT, apply, env, kubectl, load_env, run
 
@@ -101,6 +106,79 @@ def cluster_objects(storage: str, region: str) -> list[dict]:
     return [namespace, secret, sa | {"secrets": [{"name": "platform-minio"}]}]
 
 
+def check_order(sku: str) -> dict:
+    """One valid order line for the deploy check; an unknown SKU still gets an answer (an abstention)."""
+    return {
+        "seller_sku": sku,
+        "channel": "amazon",
+        "country": "US",
+        "ordered_basis_qty": 1,
+        "ordered_product_net_minor": 1000,
+    }
+
+
+def serves(kc: list[str], version: str, storage_uri: str, url: str) -> bool:
+    """Every live predictor pod has STORAGE_URI = storage_uri and /predict answers with model `version`."""
+    pods = json.loads(
+        run(
+            [
+                *kc,
+                "-n",
+                NS,
+                "get",
+                "pods",
+                "-l",
+                "serving.kserve.io/inferenceservice=return-risk",
+                "-o",
+                "json",
+            ],
+            capture=True,
+        )
+    )["items"]
+    uris = {
+        e.get("value")
+        for p in pods
+        if not p["metadata"].get("deletionTimestamp")
+        for c in p["spec"]["containers"]
+        for e in c.get("env", [])
+        if e["name"] == "STORAGE_URI"
+    }
+    if uris != {storage_uri}:
+        print(
+            f"predictor STORAGE_URI {sorted(map(str, uris))}, want {storage_uri}", file=sys.stderr
+        )
+        return False
+    body = json.dumps({"instances": [check_order(os.environ.get("CHECK_SKU") or "sku-00001")]})
+    request = urllib.request.Request(url, body.encode(), {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            got = json.load(response)["predictions"][0].get("model_version")
+    except (OSError, ValueError, KeyError, IndexError) as exc:
+        print(f"/predict: {exc}", file=sys.stderr)
+        return False
+    print(f"/predict answered by model v{got}, want v{version}", file=sys.stderr)
+    return got == version
+
+
+def verify(kc: list[str], version: str, storage_uri: str) -> None:
+    """Retry `serves` for up to 2 minutes (old pods may still be terminating), through a port-forward."""
+    forward = subprocess.Popen(
+        [*kc, "-n", NS, "port-forward", "svc/return-risk-predictor", "18085:80"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(24):
+            time.sleep(5)
+            if serves(
+                kc, version, storage_uri, "http://localhost:18085/v1/models/return-risk:predict"
+            ):
+                return
+        sys.exit(f"return-risk v{version} is not what the predictor serves")
+    finally:
+        forward.terminate()
+
+
 def main() -> None:
     """Resolve the model in MLflow, build + push the code image, then apply the InferenceService."""
     os.chdir(ROOT)
@@ -171,6 +249,7 @@ def main() -> None:
             "--timeout=300s",
         ]
     )
+    verify(kc, str(version), storage_uri)
     print(f"deployed return-risk v{version} from {storage_uri} ({image})")
 
 

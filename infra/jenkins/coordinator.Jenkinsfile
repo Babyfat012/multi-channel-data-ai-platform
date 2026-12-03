@@ -1,6 +1,10 @@
 // CI/CD Coordinator Agent: check manifest → prompt from Langfuse → register candidate → deploy → eval → promote to stable
 // in agentregistry → agent card via the A2A gateway.
 // Gateway API key taken from Vault (secret/platform/agentgateway) via the read-only token `vault-ci-token`.
+// Rollback (decision 9): the running Coordinator and the prompts ConfigMap are kept before the prompts sync; a failure
+// after that puts both back (the ConfigMap is shared by the 3 agents, so all of it). The build stays failed.
+RELEASE = 'configmap/agent-prompts agent/coordinator'
+
 // PLATFORM_TARGET (Jenkins global env, jenkins.yaml): local = Compose + kind; aws = docker-compose.aws.yml (S3, ECR, EKS).
 // Parameter defaults follow it, so a build started without parameters deploys to the machine Jenkins runs on.
 if (!(env.PLATFORM_TARGET in ['local', 'aws'])) error "PLATFORM_TARGET must be local or aws, got '${env.PLATFORM_TARGET}'"
@@ -30,8 +34,16 @@ pipeline {
         }
       }
     }
+    stage('Keep running release') {
+      steps {
+        withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
+          sh "scripts/llm/agent_release.sh save out/release-\$BUILD_NUMBER ${RELEASE}"
+        }
+      }
+    }
     stage('Sync prompts from Langfuse') {
       steps {
+        script { env.DEPLOY_STARTED = 'true' }  // from here on a failure has touched the running release
         withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
           // System prompt: take the `production` version from Langfuse → ConfigMap agent-prompts (Agents read it via systemMessageFrom).
           // Keeps the prompts deployed before this run: a later failure publishes them again (post failure).
@@ -64,14 +76,6 @@ pipeline {
         }
       }
     }
-    stage('Promote to stable') {
-      steps {
-        withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
-          // Only reached when the eval passed.
-          sh 'python3 -m scripts.llm.publish_agentregistry --tag stable coordinator'
-        }
-      }
-    }
     stage('Smoke A2A') {
       steps {
         withCredentials([string(credentialsId: 'vault-ci-token', variable: 'VAULT_TOKEN'),
@@ -87,14 +91,31 @@ pipeline {
         }
       }
     }
+    stage('Promote to stable') {
+      steps {
+        withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
+          // Only reached when every check passed.
+          sh 'python3 -m scripts.llm.publish_agentregistry --tag stable coordinator'
+        }
+      }
+    }
   }
   post {
     always { archiveArtifacts artifacts: 'out/agent-eval*.json*', allowEmptyArchive: true }
     // Anti-repeat (D14): a prompt this run deployed and that failed goes back to its previous text on Langfuse,
     // so release-watch does not start the job again for it. No-op when the run failed before syncing prompts.
+    // Then the rollback; the ConfigMap goes back AFTER --revert, which compares it with the saved prompts.
     failure {
       withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
-        sh 'python3 scripts/llm/sync_agent_prompts.py --revert out/agent-prompts-$BUILD_NUMBER.json coordinator'
+        sh 'python3 scripts/llm/sync_agent_prompts.py --revert out/agent-prompts-$BUILD_NUMBER.json coordinator || echo "prompt revert FAILED"'
+        script {
+          if (env.DEPLOY_STARTED != 'true') {
+            echo 'Failed before the prompts sync: nothing was changed, no rollback needed.'
+          } else {
+            sh "scripts/llm/agent_release.sh restore out/release-\$BUILD_NUMBER ${RELEASE}"
+            echo 'Rolled back to the Coordinator and prompts that ran before this build; the build stays failed.'
+          }
+        }
       }
     }
   }

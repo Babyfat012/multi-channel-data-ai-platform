@@ -114,8 +114,10 @@ def test_dag_no_longer_registers_features():
     """Definitions change with code, not with data: `feast apply` lives in the Jenkins feature-repo job."""
     assert "feast_apply" not in DAG
     jenkinsfile = (ROOT / "infra/jenkins/feature-repo.Jenkinsfile").read_text()
-    assert "run_feast('${command}')" in jenkinsfile
-    assert "FEAST_SH('plan')" in jenkinsfile and "FEAST_SH('apply')" in jenkinsfile
+    # The job copies its own definitions into the container and points run_feast's REPO at the copy.
+    assert "m.REPO = '\\$repo'; m.run_feast(${args})" in jenkinsfile
+    assert "FEAST_SH('feature_store', \"'plan'\")" in jenkinsfile
+    assert "FEAST_SH('feature_store', \"'apply'\")" in jenkinsfile
     assert "'feature-repo'" in (ROOT / "infra/jenkins/jenkins.yaml").read_text()
 
 

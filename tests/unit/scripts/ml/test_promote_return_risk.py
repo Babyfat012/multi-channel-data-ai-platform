@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from scripts.ml.promote_return_risk import main, promote, show, unhandled_challenger
+from scripts.ml.promote_return_risk import main, promote, rollback, show, unhandled_challenger
 
 NOW = datetime(2026, 11, 22, tzinfo=UTC)
 
@@ -105,3 +105,27 @@ def test_watcher_starts_each_challenger_once(monkeypatch, capsys):
     reg.aliases["challenger"] = 6  # a newer training run
     assert unhandled_challenger(reg) == "6"
     assert unhandled_challenger(Registry({"production": 6})) is None
+
+
+def test_rollback_puts_back_the_version_the_failed_one_replaced(monkeypatch, capsys):
+    """Deploy of v5 failed ⇒ production back to v3 and v5 marked; stdout tells Jenkins what to redeploy."""
+    reg = Registry({"production": "5"}, tags={"5": {"previous_production": "3"}})
+    monkeypatch.setitem(sys.modules, "mlflow", NS(MlflowClient=lambda uri: reg))
+    main(["rollback", "--version", "5"])
+    assert capsys.readouterr().out.strip() == "3"
+    assert reg.aliases == {"production": "3"} and reg.tags["5"]["rolled_back"] == "true"
+
+
+@pytest.mark.parametrize(
+    ("aliases", "tags", "why"),
+    [
+        ({"production": "6"}, {"5": {"previous_production": "3"}}, "nothing to roll back"),
+        ({"production": "5"}, {"5": {"previous_production": ""}}, "first production"),
+    ],
+)
+def test_rollback_changes_nothing_when_there_is_no_way_back(aliases, tags, why, capsys):
+    """Someone else moved production since, or v5 was the first: leave the alias, redeploy nothing."""
+    reg = Registry(aliases, tags=tags)
+    assert rollback(reg, "5") is None
+    assert reg.aliases == aliases and "rolled_back" not in reg.tags["5"]
+    assert why in capsys.readouterr().err

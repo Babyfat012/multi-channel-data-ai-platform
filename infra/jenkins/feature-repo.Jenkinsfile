@@ -1,16 +1,32 @@
-// CI/CD for the Feast feature definitions (feature_store/): test → feast plan → feast apply.
+// CI/CD for the Feast feature definitions (feature_store/): test → feast plan → feast apply → check.
 // Registering features is a code change, not a data change: this job runs when features.py / feature_store.yaml change,
 // started by a green ci when they change (D4, scripts/shared/cd_targets.py). The nightly DAG ml_feature_materialize only loads data.
 // plan/apply run INSIDE the running Airflow container through the DAG's own run_feast(), so they use exactly the
 // registry, offline paths, Redis address and credentials of the data pipeline (Airflow Variables / Connections, EC2 IAM role).
-// No rollback: `feast apply` is declarative, so a bad apply is undone by reverting features.py and running this job again.
+// The definitions are copied into the container first: Airflow's own /opt/feature_store is whatever was mounted when
+// it started, not necessarily this commit.
+// Rollback (decision 9): after apply, one SKU is read back with the views the Feature API uses. A commit that passes is
+// kept in out/feature-repo.good; a failure after apply started applies that commit's definitions again (the registry is
+// shared with stream-features, so a bad apply must not stay). The build stays failed.
 
+// Copy DIR into the Airflow container, run `feast <args>` there on it, remove the copy.
 // Local: compose needs no secrets for `exec`; AWS: the REAL EC2 .env so compose resolves the AWS overlay.
-FEAST_SH = { String command -> """
+FEAST_SH = { String dir, String args -> """
   [ "\$DATA_STORAGE" != s3 ] || install -m 600 /repo/.env .env
-  scripts/shared/ci_compose.sh --profile airflow exec -T airflow python -c \\
-    "import sys; sys.path.insert(0, '/opt/airflow/dags'); from ml_feature_materialize import run_feast; run_feast('${command}')"
+  c="scripts/shared/ci_compose.sh --profile airflow"
+  repo=/tmp/feature-repo-\$BUILD_NUMBER
+  \$c exec -T -u 0 airflow rm -rf \$repo
+  \$c cp ${dir} airflow:\$repo
+  rc=0
+  \$c exec -T airflow python -c \\
+    "import sys; sys.path.insert(0, '/opt/airflow/dags'); import ml_feature_materialize as m; m.REPO = '\$repo'; m.run_feast(${args})" || rc=\$?
+  \$c exec -T -u 0 airflow rm -rf \$repo
+  exit \$rc
 """ }
+// The Feature API's views (serving/features.py VIEWS) for one SKU: the registry resolves them and Redis answers.
+CHECK_ARGS = "'get-online-features', '-e', 'seller_sku=sku-00001', " +
+  "'-f', 'sku_return_daily:labeled_count_90d', '-f', 'sku_return_daily:positive_count_90d', " +
+  "'-f', 'sku_return_daily:return_or_refund_rate_90d', '-f', 'sku_return_24h:approved_returns_24h'"
 
 // PLATFORM_TARGET (Jenkins global env, jenkins.yaml): local = Compose + kind; aws = docker-compose.aws.yml (S3, ECR, EKS).
 // Parameter defaults follow it, so a build started without parameters deploys to the machine Jenkins runs on.
@@ -35,13 +51,37 @@ pipeline {
     }
     // Shows which entities / views / sources would be added, changed or deleted; nothing is written.
     stage('feast plan') {
-      steps { sh FEAST_SH('plan') }
+      steps { sh FEAST_SH('feature_store', "'plan'") }
     }
     stage('feast apply') {
-      steps { sh FEAST_SH('apply') }
+      steps {
+        script { env.APPLY_STARTED = 'true' }  // from here on a failure has touched the shared registry
+        sh FEAST_SH('feature_store', "'apply'")
+      }
+    }
+    stage('Check') {
+      steps { sh FEAST_SH('feature_store', CHECK_ARGS) }
+    }
+    stage('Keep as last good') {
+      steps { sh 'mkdir -p out && echo "$GIT_COMMIT" > out/feature-repo.good' }
     }
   }
   post {
+    failure {
+      script {
+        if (env.APPLY_STARTED != 'true') {
+          echo 'Failed before feast apply: nothing was changed, no rollback needed.'
+        } else if (!fileExists('out/feature-repo.good')) {
+          echo 'ROLLBACK NOT POSSIBLE: no commit has passed Check yet (first apply). The failed definitions stay registered.'
+        } else {
+          sh 'rm -rf out/feature-repo-good && mkdir -p out/feature-repo-good && git archive "$(cat out/feature-repo.good)" feature_store | tar -x -C out/feature-repo-good'
+          sh FEAST_SH('out/feature-repo-good/feature_store', "'apply'")
+          sh FEAST_SH('out/feature-repo-good/feature_store', CHECK_ARGS)
+          echo "Rolled back to the definitions of ${readFile('out/feature-repo.good').trim()}; the build stays failed."
+        }
+      }
+    }
+    // cleanup runs after failure (always would run first and delete the .env the rollback needs).
     cleanup { sh 'rm -f .env' }
   }
 }

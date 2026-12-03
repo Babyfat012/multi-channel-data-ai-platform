@@ -5,6 +5,8 @@ pipeline around an `input` step, is the only writer of alias `production`:
 
     show [--mark-build N]                comparison on stderr, challenger version on stdout; tag cd_build=N on it
     promote --version N --approved-by X  after approval: N must STILL be the challenger, then move the alias
+    rollback --version N                 the deploy of N failed: production back to N's previous_production;
+                                         stdout = that version, empty when there is nothing to go back to
 
 Between `show` and the click a new training run may move `challenger`; `promote` re-checks so the human
 never approves one version and ships another. Needs the MLflow client:
@@ -88,6 +90,21 @@ def promote(client, version: str, approver: str, now: datetime) -> None:
     print(f"{MODEL} v{version} → production (approved by {approver})", file=sys.stderr)
 
 
+def rollback(client, version: str) -> str | None:
+    """Production back to the version `version` replaced; None when production is not `version` or it was the first."""
+    if aliases(client).get("production") != version:
+        print(f"production is not v{version}: nothing to roll back", file=sys.stderr)
+        return None
+    previous = client.get_model_version(MODEL, version).tags.get("previous_production")
+    if not previous:
+        print(f"ROLLBACK NOT POSSIBLE: v{version} is the first production version", file=sys.stderr)
+        return None
+    client.set_registered_model_alias(MODEL, "production", previous)
+    client.set_model_version_tag(MODEL, version, "rolled_back", "true")
+    print(f"{MODEL} production back to v{previous} (v{version} failed its deploy)", file=sys.stderr)
+    return previous
+
+
 def main(argv=None) -> None:
     """CLI used by infra/jenkins/return-risk.Jenkinsfile."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -99,6 +116,7 @@ def main(argv=None) -> None:
     promote_cmd = sub.add_parser("promote")
     promote_cmd.add_argument("--version", required=True)
     promote_cmd.add_argument("--approved-by", required=True)
+    sub.add_parser("rollback").add_argument("--version", required=True)
     args = parser.parse_args(argv)
 
     from mlflow import MlflowClient  # imported here: tests pass a fake client
@@ -110,8 +128,10 @@ def main(argv=None) -> None:
         if args.mark_build:
             client.set_model_version_tag(MODEL, challenger, "cd_build", args.mark_build)
         print(challenger)
-    else:
+    elif args.command == "promote":
         promote(client, args.version, args.approved_by, datetime.now(UTC))
+    else:
+        print(rollback(client, args.version) or "")
 
 
 if __name__ == "__main__":

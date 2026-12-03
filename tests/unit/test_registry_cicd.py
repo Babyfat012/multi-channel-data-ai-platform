@@ -608,6 +608,169 @@ def test_release_watch_polls_mlflow_and_langfuse_and_starts_each_release_once():
         assert "sync_agent_prompts.py --save out/agent-prompts-$BUILD_NUMBER.json" in text, job
         failure = text.split("failure {", 1)[1]
         assert (
-            f"sync_agent_prompts.py --revert out/agent-prompts-$BUILD_NUMBER.json {agents}'"
+            f"sync_agent_prompts.py --revert out/agent-prompts-$BUILD_NUMBER.json {agents} ||"
             in failure
         ), job
+
+
+def stage_names(text):
+    """Stage names of a Jenkinsfile, in order."""
+    return re.findall(r"stage\('([^']+)'\)", text)
+
+
+@pytest.mark.parametrize(
+    ("job", "deploy", "smoke"),
+    [
+        ("feature-api-agents", "Deploy serving API", "Smoke"),
+        ("coordinator", "Sync prompts from Langfuse", "Smoke A2A"),
+    ],
+)
+def test_agent_jobs_restore_the_release_that_ran_before(job, deploy, smoke):
+    """Decision 9: keep the running release before the first change, put it back on failure. The prompt revert runs
+    first (it compares the ConfigMap with the saved prompts); `stable` moves only after every check, so the allowlist
+    of `stable` is the one to go back to."""
+    text = read(f"infra/jenkins/{job}.Jenkinsfile")
+    stages = stage_names(text)
+    assert stages.index("Keep running release") + 1 == stages.index(deploy)
+    assert stages[-1] == "Promote to stable" and stages.index(smoke) < stages.index(
+        "Promote to stable"
+    )
+    stage = text.split(f"stage('{deploy}')")[1].split("stage(")[0]
+    assert "env.DEPLOY_STARTED = 'true'" in stage
+    failure = text.split("failure {", 1)[1]
+    order = [
+        "--revert",
+        "env.DEPLOY_STARTED != 'true'",
+        "agent_release.sh restore out/release-\\$BUILD_NUMBER ${RELEASE}",
+    ]
+    if job == "feature-api-agents":
+        order.append("check_gateway_allowlist --tag stable --apply")
+        assert "if (env.ALLOWLIST_APPLIED == 'true')" in failure
+        assert "helm/feature-api helm/policy-api helm/mcp-server configmap/agent-prompts" in text
+    else:
+        assert "RELEASE = 'configmap/agent-prompts agent/coordinator'" in text
+    assert [failure.index(step) for step in order] == sorted(failure.index(step) for step in order)
+    assert "agent_release.sh save out/release-\\$BUILD_NUMBER ${RELEASE}" in text
+
+
+def fake_tools(tmp_path, tools):
+    """Executables on a PATH dir; each logs its argv to calls.log and runs its body."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool, body in tools.items():
+        (bin_dir / tool).write_text(
+            f'#!/bin/sh\necho "{tool} $*" >> {tmp_path}/calls.log\n{body}\n'
+        )
+        (bin_dir / tool).chmod(0o755)
+    return {"PATH": f"{bin_dir}:{os.environ['PATH']}", "KCTX": "kind-test"}
+
+
+def test_agent_release_script_puts_back_only_what_changed(tmp_path):
+    """Helm: rollback only when the revision moved. kagent objects: the last-applied config goes back and an agent
+    must be Ready again. Something that did not exist before the run is left alone."""
+    (tmp_path / "rev").write_text("4")
+    env = fake_tools(
+        tmp_path,
+        {
+            "helm": f'case "$*" in *"status feature-api"*) echo "{{\\"version\\": $(cat {tmp_path}/rev)}}";; '
+            "*status*) exit 1;; esac",
+            "kubectl": 'case "$*" in *view-last-applied*agent/new*) exit 1;; '
+            '*view-last-applied*) echo "kind: Thing";; esac',
+        },
+    )
+    script = ["bash", "scripts/llm/agent_release.sh"]
+    resources = [
+        "helm/feature-api",
+        "helm/mcp-server",
+        "agent/data-agent",
+        "agent/new",
+        "configmap/agent-prompts",
+    ]
+    out = tmp_path / "saved"
+    subprocess.run([*script, "save", out, *resources], cwd=ROOT, env=env, check=True)
+    assert sorted(p.name for p in out.iterdir()) == [
+        "agent-data-agent",
+        "configmap-agent-prompts",
+        "helm-feature-api",
+    ]
+    (tmp_path / "calls.log").unlink()
+    first = subprocess.run(
+        [*script, "restore", out, *resources], cwd=ROOT, env=env, capture_output=True, text=True
+    )
+    assert first.returncode == 0 and "helm/feature-api: still at revision 4" in first.stdout
+    assert "agent/new: did not exist before this run, left as is" in first.stdout
+    calls = (tmp_path / "calls.log").read_text()
+    assert "rollback" not in calls
+    assert f"kubectl --context kind-test -n kagent apply -f {out}/agent-data-agent" in calls
+    assert "wait agent/data-agent --for=condition=Ready" in calls and "wait configmap" not in calls
+    (tmp_path / "rev").write_text("6")  # the run upgraded feature-api
+    subprocess.run([*script, "restore", out, "helm/feature-api"], cwd=ROOT, env=env, check=True)
+    assert (
+        "helm --kube-context kind-test -n serving-api rollback feature-api 4 --wait"
+        in (tmp_path / "calls.log").read_text()
+    )
+
+
+def test_return_risk_deploy_failure_puts_the_previous_model_back():
+    """Decision 9: the deploy checks what the predictor serves; if it fails, production goes back to the version it
+    replaced and the SAME DEPLOY_SH deploys it; .env lives until the rollback is done."""
+    text = read("infra/jenkins/return-risk.Jenkinsfile")
+    stage = text.split("stage('Deploy model')")[1]
+    assert "sh DEPLOY_SH" in stage.split("post {")[0]
+    failure = stage.split("failure {")[1].split("cleanup {")[0]
+    assert (
+        failure.index('rollback --version "$CHALLENGER"')
+        < failure.index("if (restored)")
+        < failure.index("sh DEPLOY_SH")
+    )
+    assert "cleanup { sh 'rm -f .env' }" in stage and "always { sh 'rm -f .env' }" not in text
+    assert "verify(kc, str(version), storage_uri)" in read("scripts/ml/deploy_return_risk.py")
+
+
+def test_feature_repo_checks_and_applies_the_last_good_definitions_on_failure():
+    """Decision 9: after apply, one SKU is read with the Feature API views; a failure after apply started applies the
+    definitions of the last commit that passed (shared registry) and checks them again."""
+    text = read("infra/jenkins/feature-repo.Jenkinsfile")
+    assert stage_names(text)[-3:] == ["feast apply", "Check", "Keep as last good"]
+    for view, names in serving_views().items():
+        for name in names:
+            assert f"'-f', '{view}:{name}'" in text
+    assert (
+        "env.APPLY_STARTED = 'true'"
+        in text.split("stage('feast apply')")[1].split("sh FEAST_SH")[0]
+    )
+    failure = text.split("failure {")[1].split("cleanup {")[0]
+    steps = [
+        "env.APPLY_STARTED != 'true'",
+        "fileExists('out/feature-repo.good')",
+        'git archive "$(cat out/feature-repo.good)" feature_store',
+        "sh FEAST_SH('out/feature-repo-good/feature_store', \"'apply'\")",
+        "sh FEAST_SH('out/feature-repo-good/feature_store', CHECK_ARGS)",
+    ]
+    assert [failure.index(s) for s in steps] == sorted(failure.index(s) for s in steps)
+    assert "cleanup { sh 'rm -f .env' }" in text
+
+
+def serving_views():
+    """The VIEWS literal of serving/features.py."""
+    tree = ast.parse(read("serving/features.py"))
+    node = next(n for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == "VIEWS")
+    return ast.literal_eval(node.value)
+
+
+def test_llm_serving_rolls_back_qwen_and_epp_only_for_deploy_or_smoke():
+    """Decision 9: revisions kept before Deploy; Deploy/Smoke failing undoes qwen + epp; the A/B gate handles B."""
+    text = read("infra/jenkins/llm-serving.Jenkinsfile")
+    deploy = text.split("stage('Deploy llama.cpp + llm-d EPP')")[1].split("stage(")[0]
+    assert (
+        deploy.index("sh KEEP_SH")
+        < deploy.index("env.DEPLOY_STARTED = 'true'")
+        < deploy.index("kubectl")
+    )
+    assert "env.AB_STARTED = 'true'" in text.split("stage('A/B gate')")[1]
+    failure = text.split("failure {")[1]
+    assert (
+        "env.DEPLOY_STARTED == 'true' && env.AB_STARTED != 'true'" in failure
+        and "sh UNDO_SH" in failure
+    )
+    assert "rollout undo deploy/\\$d --to-revision=" in text and "for d in qwen epp" in text
