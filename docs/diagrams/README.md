@@ -49,9 +49,11 @@ Configuration sources: `infra/k8s/`, `infra/helm/serving-api/`, `infra/jenkins/`
 **No staging environment (decision).** CI/CD has no separate test environment with an approval step before release: a second
 Compose stack and set of EKS namespaces on an EC2 machine and node group that are already short of RAM and disk would cost out
 of proportion to this project, so the diagram no longer draws one. What stands in for it: job `ci` tests every commit (D2); a green
-`ci` starts the deploy jobs whose files changed (D4, `scripts/shared/cd_targets.py`); each deploy checks itself and rolls back (Compose: last good release;
-serving API: `helm --atomic`); the model has its own approval (D11, Jenkins `return-risk`). Known gap: agents are applied with
-`kubectl apply` and are not rolled back when their eval fails.
+`ci` starts the deploy jobs whose files changed (D4, `scripts/shared/cd_targets.py`); each deploy checks itself and, when a check
+fails, puts back what ran before and stays red: Compose jobs redeploy the last good release; the agent jobs restore the Helm
+releases, agents and prompts (and the gateway allowlist of `stable`); `return-risk` moves `production` back to
+`previous_production` and deploys it; `feature-repo` applies the last good commit's definitions; `llm-serving` undoes the
+llama.cpp + EPP rollout when Deploy or Smoke fails. The model has its own approval (D11, Jenkins `return-risk`).
 
 Current limitations: the Model Agent's RAG eval is below threshold (3/5); the Coordinator gate only scores routing; stream features use replayed data; drift sees labeled lines only, so it lags the calendar by ~30 days, and the monitor has not run on EKS yet. A/B, sandbox and DataHub are enabled by phase. See the validation status page for per-item evidence.
 

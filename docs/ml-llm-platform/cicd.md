@@ -46,7 +46,7 @@ Problems hit on the first runs and how they were handled:
 - Redis loses its data when the nodes scale to 0. So before the eval, `ml_feature_materialize` must be run with `full_reload` to reload the features.
 
 The Jenkins Stage View screenshot only shows whether each step is green or red. Per-question scoring results are in the JSONL file of the Agent eval harness.
-For now the eval gate only blocks the pipeline after the deploy; when the eval fails, the just-deployed Agent is not rolled back automatically.
+When the eval fails, the build stays red and the job puts back the Helm releases, agents and prompts that ran before, then re-applies the gateway allowlist of the `stable` versions (`scripts/llm/agent_release.sh`).
 
 <details>
 <summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
@@ -213,9 +213,10 @@ Promote → Deploy model, with [`scripts/ml/promote_return_risk.py`](../../scrip
 - **Deploy model** runs `deploy_return_risk`, which reads the alias. This job is the only writer of `production` and
   `disableConcurrentBuilds` keeps it single, so the alias read here is the version just approved.
 
-Limits: any logged-in Jenkins user may approve (`loggedInUsersCanDoAnything`); rolling a model back = rerun training or set the
-alias by hand to `previous_production`. Not run on Jenkins yet: structure checked by `tests/unit/test_registry_cicd.py`.
-If the score is below the threshold or there is no data to score, the build is red; this gate does not yet roll back the applied agent.
+Rollback: the deploy checks that every predictor pod runs the version's `STORAGE_URI` and that one `/predict` answers with that
+version; if not, `promote_return_risk rollback` moves `production` back to `previous_production` and that model is deployed again.
+Limits: any logged-in Jenkins user may approve (`loggedInUsersCanDoAnything`). Not run on Jenkins yet: structure checked by `tests/unit/test_registry_cicd.py`.
+If the score is below the threshold or there is no data to score, the build is red and the previous agents and prompts are put back.
 Dev setup record: **no evidence yet of a real Jenkins run** for the new registry/eval gate changes.
 This state has been superseded by the AWS results below.
 

@@ -153,7 +153,7 @@ HTTP (unencrypted) is only used on loopback through port-forward, so it does not
 
 Jenkins keeps `out/agent-eval.jsonl` and `out/agent-eval-summary.json` with `archiveArtifacts`, even when the score is below the threshold.
 `set -o pipefail` preserves exit code 1 through `tee`, so the build stays red.
-This stage blocks the pipeline after the deploy, and **does not roll back the agent automatically** yet (no automatic return to the previous version).
+This stage blocks the pipeline after the deploy; a failure puts back the agents, prompts and serving releases that ran before (the build stays red).
 
 A SKU must have history to be scored. If no question can be scored, accuracy is 0 and the build is red.
 CI does not `flushall` or replace the Redis data in use; the operator prepares a labeled fixture (sample data) before running.
