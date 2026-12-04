@@ -395,3 +395,12 @@ def test_publisher_command_validates_before_switching_active(monkeypatch, tmp_pa
         assert source.current().release_id != "a"
         assert redis.flushdb.call_count == 1
     assert clients == [0, 2]
+
+
+@pytest.mark.parametrize("root", ["", "publications", "s3://"])
+def test_catalog_rejects_a_root_that_is_not_s3(root):
+    """An empty FEAST_PUBLICATION_ROOT must stop the pod at startup, not pass readiness and fail every read."""
+    from feature_store.publication import S3Catalog
+
+    with pytest.raises(ValueError, match="s3://bucket/key"):
+        S3Catalog(root, MemoryS3())

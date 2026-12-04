@@ -72,7 +72,7 @@ def run_feast(*args, **context):
             subprocess.run(command, cwd=repo, env=env, check=True, timeout=3600)
             return
         if args[0] in ("plan", "apply"):
-            # The 24h stream view reads Parquet created by the pusher; where the pusher is not running (AWS), create an empty file.
+            # The 24h stream view reads the offline PyFlink job's part directory; before its first part, write a 0-row one.
             subprocess.run(
                 [FEAST_PYTHON, "-c", ENSURE_24H], cwd=repo, env=env, check=True, timeout=120
             )

@@ -66,8 +66,6 @@ pipeline {
             if [ "$PLATFORM_STORAGE" = s3 ]; then
               # Enable RAG (registry already on S3); without it policy-api never gets Ready and the release rolls back.
               export FEAST_RAG_REGISTRY="s3://$LAKEHOUSE_BUCKET/feature-store/rag-registry.db"
-              # D3 not migrated yet (no publications/ on S3 yet): empty = legacy reader. Remove this line after the first publication.
-              export FEAST_PUBLICATION_ROOT=
             fi
             SKIP_BUILD_PUSH=1 REPLICAS=2 python3 -m scripts.ml.deploy_serving_api "$TAG"
           '''

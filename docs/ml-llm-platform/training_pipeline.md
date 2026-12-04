@@ -176,8 +176,8 @@ has the same price and the same quantity), so the data has nothing to learn. The
 
 Fix: add the option `--sku-return-skew S`.
 - The default S = 0 gives exactly the same data as before; checked 3,631/3,631 lines with unchanged content.
-- S > 0: each SKU gets a factor `exp(S·z)`, with `z ~ N(0,1)` fixed per SKU, multiplied by a per-Channel factor. Covered by test
-  `test_sku_return_skew_creates_learnable_signal`.
+- S > 0: each SKU gets a factor `exp(S·z)`, with `z ~ N(0,1)` fixed per SKU, multiplied by a per-Channel factor. The option and its test
+  `test_sku_return_skew_creates_learnable_signal` were archived with that generator (tag `v2-archive`).
 - The small set with S = 1.0: the per-SKU return rate ranges from 7% to 54%, with the overall rate still about 29%.
 
 ## Running on kind (dev)

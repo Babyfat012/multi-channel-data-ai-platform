@@ -775,3 +775,9 @@ def test_llm_serving_rolls_back_qwen_and_epp_only_for_deploy_or_smoke():
     assert text.index("sh UNDO_SH") < text.index(
         "cleanup { sh 'rm -f out/llm-$BUILD_NUMBER-*.rev' }"
     )
+
+
+def test_serving_deploys_never_blank_the_publication_root():
+    """There is no legacy reader any more: a blank FEAST_PUBLICATION_ROOT would only break the Feature API."""
+    for path in (ROOT / "infra/jenkins").glob("*.Jenkinsfile"):
+        assert "FEAST_PUBLICATION_ROOT=" not in path.read_text(), path.name

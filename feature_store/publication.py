@@ -99,7 +99,10 @@ class S3Catalog:
     """Immutable manifests and an active pointer with conditional writes to avoid overwriting another publication."""
 
     def __init__(self, root, client=None):
-        """Use the IAM role on AWS or the configured local endpoint/credentials."""
+        """Use the IAM role on AWS or the configured local endpoint/credentials.
+
+        An empty or non-S3 root fails here, at startup, not on every request after the pod is Ready."""
+        s3_location(f"{root}/active.json")
         if client is None:
             import boto3
 

@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 TARGETS: dict[str, tuple[str, ...]] = {
-    # Feast definitions: the registry (feature-repo), the stream pusher/Flink ML images, the Serving API image.
+    # Feast definitions: the registry (feature-repo), the Flink ML image, the Serving API image.
     "feature_store/": ("feature-repo", "stream-features", "feature-api-agents"),
     "dags/ml_feature_materialize.py": (
         "feature-repo",

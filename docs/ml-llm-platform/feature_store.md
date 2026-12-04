@@ -1,8 +1,9 @@
 # Feature Store on AWS
 
-This page covers incremental materialization from the offline store to the online store. "Materialize" means copying feature values
+This page covers loading batch features from the offline store to the online store. "Materialize" means copying feature values
 from the offline store (Parquet files on S3, used for training) to the online store (Redis, used when serving requests).
-"Incremental" means each run copies only the new time range since the previous run, not everything from scratch.
+Each run loads the **full** snapshot into the spare Redis DB, checks it, then switches readers to it (publication A/B below).
+The first AWS runs used an earlier incremental flow; their evidence is kept and marked as such.
 
 Code / configuration: [DAG](../../dags/ml_feature_materialize.py), [Feast](../../feature_store/feature_store.yaml).
 
@@ -216,7 +217,8 @@ The operator runs every step on the cloud. Vault S1 and endpoint D4 must be hand
 
 1. Deploy the DAG code and `feature_store` to EC2. Run the DAG to create the first publication (`publications/active.json`),
    then check the record and data.
-2. Build and push the Feature API and predictor images, then deploy them. The deploy scripts pass
+2. Only after step 1 succeeded: build and push the Feature API and predictor images, then deploy them (deployed earlier,
+   they start but report the batch as unavailable). The deploy scripts pass
    `FEAST_PUBLICATION_ROOT=s3://<bucket>/feature-store/publications` to both readers; it is required, and a reader without it
    fails at startup. There is no fallback to DB0.
 3. Check the following cases:
@@ -246,40 +248,28 @@ docker compose --profile airflow --profile spark up -d minio-init
 docker compose --profile airflow --profile spark up -d --wait airflow spark-master spark-worker-1 spark-worker-2
 python3 -m scripts.data.setup_airflow
 
-## 4. Run the DAG twice with different simulated watermarks (or UI http://localhost:8081 → Trigger w/ config)
-docker compose --profile airflow exec airflow airflow dags trigger ml_feature_materialize \
-  --conf '{"end": "2026-05-01T00:00:00Z"}'
+## 4. Run the DAG (or UI http://localhost:8081 → Trigger w/ config); a second run publishes into the other DB
 docker compose --profile airflow exec airflow airflow dags trigger ml_feature_materialize \
   --conf '{"end": "2026-06-01T00:00:00Z"}'
 
-## 5. Redis has data (number of keys = number of SKUs)
-kubectl --context kind-platform -n feature-store exec deploy/redis -- redis-cli dbsize
-```
-
-The log of the `materialize_incremental` task in the second run starts from the end watermark of the first run, rather than reloading from
-the beginning. That is the evidence of the "incremental" property.
-
-Feast remembers the loaded watermark in the registry. To capture the evidence from scratch, delete the registry before step 4. Redis should also be
-cleared, with `kind delete cluster` and then rerunning step 2:
-
-```bash
+## 5. The pointer names the live DB, and that DB has one key per SKU
 docker compose run --rm --entrypoint sh minio-init -c \
-  'mc alias set local http://minio:9000 $MINIO_ROOT_USER $MINIO_ROOT_PASSWORD && mc rm local/platform/feature-store/registry.db'
+  'mc alias set local http://minio:9000 $MINIO_ROOT_USER $MINIO_ROOT_PASSWORD && mc cat local/platform/feature-store/publications/active.json'
+kubectl --context kind-platform -n feature-store exec deploy/redis -- redis-cli -n <database from active.json> dbsize
 ```
 
-`end` is **simulated** time. On the first load, Feast only scans from 1 year before the real time (ttl = 0), so the simulated
-data must fall within that range.
+`end` is **simulated** time: the publisher takes the latest snapshot per SKU up to `end`.
 
 ## Shutdown
 
 ```bash
-kind delete cluster --name platform        # Redis does not keep data; materialize again to restore it
+kind delete cluster --name platform        # Redis does not keep data; rerun the DAG to publish again
 docker compose --profile spark --profile airflow down
 ```
 
 ## Evidence
 
-Run on kind (fixture of 15 orders / 2 SKUs, Cutoff 2026-06-01):
+Run on kind with the earlier incremental flow (fixture of 15 orders / 2 SKUs, Cutoff 2026-06-01):
 
 | Run | `end` | `materialize_incremental` log | Result |
 |---|---|---|---|

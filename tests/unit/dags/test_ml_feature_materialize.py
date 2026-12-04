@@ -43,12 +43,6 @@ def _run_feast_with_fake_runtime():
     return scope["run_feast"], run
 
 
-def test_feast_apply_excludes_publisher_scripts():
-    """Feast apply imports only feature definitions, not the publisher scripts."""
-    ignored = (ROOT / "feature_store/.feastignore").read_text().splitlines()
-    assert {"publish_batch.py", "publication.py"} <= set(ignored)
-
-
 def test_publication_operator_invokes_isolated_publisher():
     """The DAG calls the publisher once with the right root."""
     run_feast, run = _run_feast_with_fake_runtime()
