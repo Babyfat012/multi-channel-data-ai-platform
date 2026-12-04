@@ -43,7 +43,7 @@ Problems hit on the first runs and how they were handled:
 - Checking out from a bundle on the machine requires enabling `ALLOW_LOCAL_CHECKOUT`; the bundle's remote is declared as a plain directory path.
   JCasC (Jenkins configuration as code) substitutes variables in `scriptPath` itself, so the Jenkinsfile path has to be built by string concatenation instead of using a variable.
 - The agentgateway key is copied into Vault through the Jenkins container. The key value is not written in the docs.
-- Redis loses its data when the nodes scale to 0. So before the eval, `ml_feature_materialize` must be run with `full_reload` to reload the features.
+- Redis loses its data when the nodes scale to 0. So before the eval, `ml_feature_materialize` must be run again to reload the features (at the time this needed `full_reload`; every run now rebuilds the full batch).
 
 The Jenkins Stage View screenshot only shows whether each step is green or red. Per-question scoring results are in the JSONL file of the Agent eval harness.
 When the eval fails, the build stays red and the job puts back the Helm releases, agents and prompts that ran before, then re-applies the gateway allowlist of the `stable` versions (`scripts/llm/agent_release.sh`).
@@ -205,8 +205,9 @@ once at the top of each Jenkinsfile (`DEPLOY_SH`, `CHECK_SH` / `VERIFY_SH`) and 
 [`return-risk.Jenkinsfile`](../../infra/jenkins/return-risk.Jenkinsfile) is the diagram's D12 → D11 → D9: Show challenger → Approve (D12) →
 Promote (D11) → Deploy model (D9), with [`scripts/ml/promote_return_risk.py`](../../scripts/ml/promote_return_risk.py).
 
-- **Show challenger** prints the challenger's metrics next to the champion's (same test set) and warns when the champion it was
-  scored against is no longer `production`.
+- **Show challenger** prints the challenger's metrics next to the champion's (same test set): PR-AUC of both, the bootstrap lower
+  bound of the gain (`gain_lower_champion`) and `beats_champion` (1.0/0.0). The gate stays `beats_baseline`: a challenger that does
+  not beat production can still be approved, the approver decides. It warns when the champion it was scored against is no longer `production`.
 - **Approve** is a Jenkins `input`, up to 24 h. It runs with no agent so it does not hold the only executor; the approver's id is recorded.
 - **Promote** re-checks that the shown version is still the challenger (a training run during the wait must not slip through),
   then tags `approved_by` / `approved_at` / `previous_production` and moves alias `production`.

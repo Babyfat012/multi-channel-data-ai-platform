@@ -1,5 +1,5 @@
 # Feast config. Environment variables are passed in by the DAG/pod, so the same file works
-# locally (MinIO + Redis in kind) and on GCP (gs:// + Redis on GKE).
+# locally (MinIO + Redis in kind) and on AWS (S3 + Redis on EKS).
 project: platform
 provider: local
 registry: ${FEAST_REGISTRY}

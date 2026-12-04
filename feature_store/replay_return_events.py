@@ -1,8 +1,8 @@
-"""Replay pipeline A Returns into Kafka so Flink computes the 24h feature (stream A has no Return events).
+"""Replay Gold Returns into Kafka so Flink computes the 24h feature (the order event stream has no Return events).
 
 Input: JSON lines (Trino `--output-format JSON` of trino/queries/ml/return_events_replay.sql) on stdin.
-Runs in the feast-pusher image (has confluent_kafka):
-docker compose ... run --rm -T feast-pusher python replay_return_events.py < return_events.jsonl
+Runs in the feast-tools image (has confluent_kafka):
+docker compose ... run --rm -T feast-tools python replay_return_events.py < return_events.jsonl
 """
 
 import hashlib

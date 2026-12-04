@@ -106,7 +106,7 @@ def reconcile(store, expected, batch_size=500):
                     raise ValueError(f"online/offline mismatch: sku={sku}, field={field}")
 
 
-def publish_candidate(catalog, leases, build, *, full_reload=False, check_active=None):
+def publish_candidate(catalog, leases, build):
     """Transport-independent orchestration: a build/reconciliation failure must not change the active pointer."""
     with leases.writer() as owner:
         pointer, etag = catalog.pointer()
@@ -116,8 +116,6 @@ def publish_candidate(catalog, leases, build, *, full_reload=False, check_active
             current = Release.from_document(document)
             if current.release_id != pointer["release_id"]:
                 raise ValueError("active pointer/manifest mismatch")
-        if current is not None and not full_reload and check_active is not None:
-            check_active(current)
         database = 1 if current is None or current.database == 2 else 2
         release_id = uuid.uuid4().hex
         leases.prepare(database, release_id, owner)
@@ -160,14 +158,8 @@ def main(argv=None):
     import pandas as pd
     import s3fs
 
-    if __package__:
-        from .check_online_store import check_incremental_online_store
-    else:
-        from check_online_store import check_incremental_online_store
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--end", required=True)
-    parser.add_argument("--full-reload", action="store_true")
     args = parser.parse_args(argv)
     repo = Path.cwd()
     connection = os.environ["FEAST_REDIS"]
@@ -175,15 +167,6 @@ def main(argv=None):
     stream = make_store(repo, redis_database(connection, 0))
     control = redis_client(stream, 0)
     leases = RedisLeases(control)
-
-    def check_active(release):
-        """Do not self-heal a fully lost active release unless full_reload was requested."""
-        store = make_store(repo, redis_database(connection, release.database), release.registry_uri)
-        client = redis_client(store, release.database)
-        try:
-            check_incremental_online_store(store, client)
-        finally:
-            client.close()
 
     def build(database, release_id):
         """Clear only a fenced slot, load from a dedicated snapshot, then compare every value."""
@@ -244,9 +227,7 @@ def main(argv=None):
         }
 
     try:
-        release = publish_candidate(
-            catalog, leases, build, full_reload=args.full_reload, check_active=check_active
-        )
+        release = publish_candidate(catalog, leases, build)
         print(
             json.dumps(
                 {

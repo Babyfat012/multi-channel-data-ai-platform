@@ -227,26 +227,6 @@ def test_live_reader_prevents_slot_reuse():
     source.publish.assert_not_called()
 
 
-@pytest.mark.parametrize("full_reload", [False, True])
-def test_explicit_recovery_bypasses_active_empty_guard(full_reload):
-    """Keep the agreed human full_reload authority; never self-heal a fully lost active release."""
-    source, leases = catalog(), Leases()
-    check = Mock(side_effect=ValueError("active empty"))
-    if full_reload:
-        publish_candidate(
-            source,
-            leases,
-            lambda db, name: document(name, db),
-            full_reload=True,
-            check_active=check,
-        )
-        check.assert_not_called()
-    else:
-        with pytest.raises(ValueError, match="active empty"):
-            publish_candidate(source, leases, Mock(), check_active=check)
-        source.publish.assert_not_called()
-
-
 def snapshots():
     """Two SKUs, two points in time; enough provenance to compare the right release."""
     return pd.DataFrame(
@@ -406,11 +386,11 @@ def test_publisher_command_validates_before_switching_active(monkeypatch, tmp_pa
     monkeypatch.setattr(pd, "read_parquet", Mock(return_value=snapshots()))
     if corrupt:
         with pytest.raises(ValueError, match="mismatch"):
-            command.main(["--end", "2026-06-30", "--full-reload"])
+            command.main(["--end", "2026-06-30"])
         assert source.current().release_id == "a"
         assert redis.flushdb.call_count == 2
     else:
-        command.main(["--end", "2026-06-30", "--full-reload"])
+        command.main(["--end", "2026-06-30"])
         assert source.current().database == 2
         assert source.current().release_id != "a"
         assert redis.flushdb.call_count == 1

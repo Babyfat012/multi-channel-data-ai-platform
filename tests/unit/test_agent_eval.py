@@ -88,7 +88,7 @@ def test_texts_collects_nested_a2a_parts():
 def test_sku_id_digits_are_not_counted_as_answer_numbers():
     """'sku-00010' must not count as the number 10 ⇒ just repeating the SKU id does not pass."""
     assert numbers("sku-00010 sku-00030") == set()
-    # Pipeline A (AWS): ids APP-00042 / ELE-01103 must not be read as 42 / 1103 either.
+    # Five-Channel data (AWS): ids APP-00042 / ELE-01103 must not be read as 42 / 1103 either.
     assert numbers("APP-00042 has 3 returns, ELE-01103 has 0.25") == {"3", "0.25"}
     assert score("For sku-00010 and sku-00030: rate 0.33", FEATURES)["pass"] is False
 

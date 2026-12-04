@@ -370,7 +370,7 @@ python3 -m scripts.ml.deploy_feature_api [tag]
 ### Verification
 
 Throughout the test, a container sends `POST /features` every 0.2 s. Test steps:
-1. 3 rolling updates (v1 → v2 → v1 → v2).
+1. 3 rolling updates between image tags `v1` and `v2` (`v1` → `v2` → `v1` → `v2`).
 2. One deliberately broken release: `envSecret=does-not-exist` prevents the new pod from starting, with `--timeout 45s`.
 
 | Result | |
@@ -381,9 +381,9 @@ Throughout the test, a container sends `POST /features` every 0.2 s. Test steps:
 Log: [`evidence/feature-api-helm-rollout-20261021.txt`](../evidence/feature-api-helm-rollout-20261021.txt).
 Feature values at that time were `null` because Redis had just restarted and had not been materialized yet.
 
-### Version v3: adds RAG chunk search
+### Image with RAG chunk search (tag `v3`)
 
-Image v3 adds `feast[postgres]`, `fastembed` and the model `BAAI/bge-small-en-v1.5` baked into the image
+This image adds `feast[postgres]`, `fastembed` and the model `BAAI/bge-small-en-v1.5` baked into the image
 (`RAG_MODEL_CACHE=/opt/models`); the Secret adds `FEAST_RAG_REGISTRY`, `RAG_PG_*`. Helm revision 14, 1 replica
 (`REPLICAS=1`, the kind host was short on RAM; rolling update/rollback was already demonstrated above with 2 replicas).
 

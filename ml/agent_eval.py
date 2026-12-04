@@ -23,7 +23,7 @@ import urllib.request
 import uuid
 
 NUMBER = re.compile(r"(?<![\w.])-?\d+(?:[.,]\d+)?%?")
-# SKU ids are letters-digits: local `sku-00001`, pipeline A on AWS `APP-00042`; digits in an id are not answers.
+# SKU ids are letters-digits: local `sku-00001`, the five-Channel data on AWS `APP-00042`; digits in an id are not answers.
 SKU_ID = re.compile(r"\b[A-Za-z]+-\d+\b")
 # Time windows ("last 90 days", "24 hours") are context, not values to grade.
 WINDOW = re.compile(r"\b\d+[- ]?(?:days?|hours?)\b", re.IGNORECASE)

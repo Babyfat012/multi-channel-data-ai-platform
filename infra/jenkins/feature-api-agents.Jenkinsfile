@@ -21,7 +21,7 @@ pipeline {
     string(name: 'IMAGE_REGISTRY', defaultValue: AWS ? env.PLATFORM_IMAGE_REGISTRY : 'localhost:5001', description: 'Registry namespace prefix; use ECR for cloud')
     string(name: 'TARGET_CONTEXT', defaultValue: AWS ? env.PLATFORM_KUBE_CONTEXT : 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
     string(name: 'KUBE_CREDENTIAL', defaultValue: 'kind-kubeconfig', description: 'Jenkins file credential containing the target kubeconfig')
-    string(name: 'EVAL_SKUS', defaultValue: AWS ? env.PLATFORM_EVAL_SKUS : '', description: 'SKUs to evaluate agents on; empty = local set sku-0000x, AWS (pipeline A) fills APP-…')
+    string(name: 'EVAL_SKUS', defaultValue: AWS ? env.PLATFORM_EVAL_SKUS : '', description: 'SKUs to evaluate agents on; empty = local set sku-0000x, AWS fills APP-…')
   }
   environment {
     EVAL_SKUS = "${params.EVAL_SKUS}"

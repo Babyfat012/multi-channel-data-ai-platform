@@ -93,16 +93,10 @@ class ReturnRisk(Model):
         self.store = None
 
     def load(self):
-        """Load the booster downloaded by the storage-initializer and open Feast (S3 registry + Redis)."""
-        from feast import FeatureStore
-
+        """Load the booster downloaded by the storage-initializer and open the published Feast release
+        (FEAST_PUBLICATION_ROOT is required: a missing variable fails startup instead of reading an empty DB0)."""
         self.booster = lgb.Booster(model_file=os.environ.get("MODEL_PATH", "/mnt/models/model.lgb"))
-        repo = os.environ.get("FEAST_REPO", "/opt/feature_store")
-        self.store = (
-            load_published_store(repo)
-            if os.environ.get("FEAST_PUBLICATION_ROOT")
-            else FeatureStore(repo)
-        )
+        self.store = load_published_store(os.environ.get("FEAST_REPO", "/opt/feature_store"))
         self.ready = True
         return self.ready
 

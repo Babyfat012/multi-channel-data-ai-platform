@@ -75,21 +75,20 @@ How Redis is split (one standalone Redis, several numbered DBs):
 
 1. Hold the writer lock (only one writing process at a time) in Redis DB0, then read the "active" pointer on S3
    (the pointer says which copy is being served).
-2. If the active copy has lost all its data but the registry still remembers the loaded watermark, stop with an error. Recovery requires explicitly
-   running with `full_reload=true`. On the first run (bootstrap), when there is no active copy yet, loading proceeds normally.
-3. Pick the non-active DB as the "candidate", and block readers belonging to that DB's old generation. If there are still
+2. Pick the non-active DB as the "candidate", and block readers belonging to that DB's old generation. If there are still
    active reads on that DB, stop with an error before deleting or loading anything. A reader using an old cached pointer
    is rejected by Redis and must refresh its pointer, so it can never read the new slot believing it is the old copy.
-4. Copy the source Parquet to a dedicated prefix `publications/releases/<release_id>/sku_daily` (checked by ETag), with its own registry
+3. Copy the source Parquet to a dedicated prefix `publications/releases/<release_id>/sku_daily` (checked by ETag), with its own registry
    under the same prefix. This way the next export does not overwrite this copy's source data.
-5. Clear the candidate DB only after fencing the old readers, then apply/materialize the **full** snapshot up to the `end` watermark.
+4. Clear the candidate DB only after fencing the old readers, then apply/materialize the **full** snapshot up to the `end` watermark.
    Then reconcile each SKU (count, rate and data lineage) against the snapshot, and check the total key count. On error, clean up the candidate.
-6. Write an immutable `validation=passed` record to S3, then swap `publications/active.json` with a conditional
+5. Write an immutable `validation=passed` record to S3, then swap `publications/active.json` with a conditional
    write (only if the ETag is still the old ETag). If loading or reconciliation fails, the pointer does not change and the old copy keeps being served.
 
 The publisher does not materialize incrementally into the candidate slot, because that slot has its own state and watermark and must be built
-in full before publication. The guard function of the old incremental flow is still used to check the active copy; this function does not
-delete the registry or self-heal. DB1/DB2 hold only batches; DB0 must never be flushed.
+in full before publication. Because every run rebuilds the whole batch in the spare slot, an active copy that lost its data
+(for example Redis restarted without its PVC) is replaced by the next run; no manual recovery flag is needed.
+DB1/DB2 hold only batches; DB0 must never be flushed.
 
 **Read side.** The Feature API and KServe share the reader `feature_store/publication.py`:
 
@@ -177,7 +176,7 @@ When the EKS node group was scaled to 0 and back up, the Redis pod lost all its 
 
    ![kubectl apply redis.yaml: PVC redis-data Bound 2Gi gp3, pod Running, appendonly yes](../evidence/aws/redis-persistence-apply.png)
 
-2. Reload the batch with the `ml_feature_materialize` DAG using `full_reload=true` (after changing `PLATFORM_FEAST_REDIS` to the current EKS node IP): all four tasks green, Redis has **2,000 keys** (the number of SKUs), AOF writing normally.
+2. Reload the batch with the `ml_feature_materialize` DAG using `full_reload=true`, a parameter that no longer exists (after changing `PLATFORM_FEAST_REDIS` to the current EKS node IP): all four tasks green, Redis has **2,000 keys** (the number of SKUs), AOF writing normally.
 
    ![Airflow AWS ml_feature_materialize full_reload while running: export_sku_daily log, Spark finishing tasks of stage 5 (124/184)](../evidence/aws/airflow-ml-feature-materialize-export-log-running.png)
 
@@ -208,23 +207,25 @@ How to verify after each deployment:
 2. Replace the Pod (keep the PVC).
 3. Look up the same feature again and check that the AOF was loaded.
 
-This must be tested before closing D3. If Redis was already empty, a new PVC does not get the old data back by itself: run
-`full_reload` to reload the batch from Parquet; stream features need their own recovery path.
+This must be tested before closing D3. If Redis was already empty, a new PVC does not get the old data back by itself: rerun
+the DAG, which loads the full batch into the other slot and publishes it; stream features need their own recovery path.
 
-### Order of switching to the new flow
+### First deployment on AWS
 
 The operator runs every step on the cloud. Vault S1 and endpoint D4 must be handled before enabling the pipeline.
 
-1. Deploy the DAG code and `feature_store` to EC2. Run the DAG to create the first publication, then check the record and data.
-2. Build and push the Feature API and predictor images with the publication module. The deploy script passes
-   `FEAST_PUBLICATION_ROOT=s3://<bucket>/feature-store/publications` to both readers.
+1. Deploy the DAG code and `feature_store` to EC2. Run the DAG to create the first publication (`publications/active.json`),
+   then check the record and data.
+2. Build and push the Feature API and predictor images, then deploy them. The deploy scripts pass
+   `FEAST_PUBLICATION_ROOT=s3://<bucket>/feature-store/publications` to both readers; it is required, and a reader without it
+   fails at startup. There is no fallback to DB0.
 3. Check the following cases:
    - The response shows the correct release and Cutoff.
    - If loading B fails, A is still read; switch to B only after B passes.
    - While reads of A are still running, DB A is not reused.
-   - When there is no pointer yet, a reader with the new mode enabled must report the batch as not ready, not fall back to reading DB0.
-4. During the transition, DB0 may still hold old-style (legacy) batch features. Do not clear all of DB0 because stream shares it.
-   Measure memory usage before deciding to clean up legacy data. Readers without the opt-in variable keep running the old flow.
+   - When there is no pointer yet, the reader reports the batch as unavailable.
+4. DB0 may still hold batch keys written by the earlier incremental flow (see Evidence below). Nothing reads them any more;
+   do not flush DB0, because the stream features live there.
 
 Checked on kind: unit tests for publication and the API, integration tests with Redis 7.4 + Feast 0.66, and mutation tests.
 These checks do not yet replace verification of S3/IAM, rollout and recovery on AWS.
@@ -234,7 +235,7 @@ These checks do not yet replace verification of S3/IAM, rollout and recovery on 
 RAM: enable only what you need. Do not run alongside DataHub.
 
 ```bash
-## 1. Needs Gold A (fact_order_lines_dp2 + fact_return_labels_dp3) in the catalog. If missing, run dp1 → dp2 → dp3_return_labels
+## 1. Needs Gold (fact_order_lines_dp2 + fact_return_labels_dp3) in the catalog. If missing, run dp1 → dp2 → dp3_return_labels
 ##    (docs/data-platform/pipeline_orchestration.md).
 
 ## 2. kind cluster + Redis, attached to the Compose network

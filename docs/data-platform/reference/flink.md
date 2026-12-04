@@ -157,4 +157,4 @@ The dedup UI shows HASH → Deduplicate and 93,554 records received, proving the
 The 92,157 output rows come from the manifest; the file sink's Records Sent column of 0 must not be misread as data loss.
 The Completed Jobs screenshot only confirms the late job FINISHED; there is no AWS UI yet that opens the operator/watermark with an example late event.
 10,166 is not deterministic: watermarks are emitted periodically, unlike the generator's global out-of-order count of 19,729.
-The long-running AWS window of 24h sliding by 1h has [its own operator/checkpoint screenshot](../../ml-llm-platform/stream_features.md#on-aws-pipeline-a-2026-10-30).
+The long-running AWS window of 24h sliding by 1h has [its own operator/checkpoint screenshot](../../ml-llm-platform/stream_features.md#on-aws-flink-sql-2026-10-30).

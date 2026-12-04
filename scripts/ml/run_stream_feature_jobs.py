@@ -1,18 +1,33 @@
 """Submit the TWO PyFlink stream feature jobs to the Flink ML cluster (2.2): ml-sku-return-24h-online and -offline.
 
 Same file flink_jobs/ml/sku_return_feature.py with a different --sink. A RUNNING job with the same name is cancelled
-first, so redeploys never duplicate jobs. COMPOSE overrides the compose command (EC2 presets the AWS overlay).
+first, so redeploys never duplicate jobs. COMPOSE overrides the compose command (EC2 presets the AWS overlay);
+locally the Flink ML cluster gets MinIO keys and kind Redis from docker-compose.yml.
 
     python3 -m scripts.ml.run_stream_feature_jobs
 """
 
+import json
 import os
 import shlex
+import urllib.request
 
 from scripts.common import ROOT, run
-from scripts.ml.run_sku_return_feature import cancel_running
 
 TOPIC = "order_snapshots.return_events"
+
+
+def cancel_running(rest: str, name: str) -> None:
+    """Cancel every RUNNING Flink job with this name through the Flink REST API."""
+    with urllib.request.urlopen(f"{rest}/jobs/overview", timeout=10) as response:
+        jobs = json.load(response)["jobs"]
+    for job in jobs:
+        if job["name"] == name and job["state"] == "RUNNING":
+            request = urllib.request.Request(
+                f"{rest}/jobs/{job['jid']}?mode=cancel", method="PATCH"
+            )
+            urllib.request.urlopen(request, timeout=10).close()
+            print(f"cancelled old job {name} {job['jid']}")
 
 
 def main() -> None:

@@ -32,7 +32,7 @@ pipeline {
   parameters {
     string(name: 'TARGET_CONTEXT', defaultValue: AWS ? env.PLATFORM_KUBE_CONTEXT : 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
     string(name: 'KUBE_CREDENTIAL', defaultValue: 'kind-kubeconfig', description: 'Jenkins file credential containing the target kubeconfig')
-    string(name: 'EVAL_SKUS', defaultValue: AWS ? env.PLATFORM_EVAL_SKUS : '', description: 'SKUs to evaluate both branches on; empty = local set sku-0000x, AWS (pipeline A) fills APP-…')
+    string(name: 'EVAL_SKUS', defaultValue: AWS ? env.PLATFORM_EVAL_SKUS : '', description: 'SKUs to evaluate both branches on; empty = local set sku-0000x, AWS fills APP-…')
   }
   environment {
     KCTX = "${params.TARGET_CONTEXT}"

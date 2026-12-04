@@ -1,4 +1,4 @@
-"""Pipeline A Return replay: Flink time format, dedup key per Order Line."""
+"""Gold Return replay: Flink time format, dedup key per Order Line."""
 
 import pytest
 

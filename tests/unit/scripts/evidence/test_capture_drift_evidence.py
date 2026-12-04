@@ -1,12 +1,12 @@
 """The parts of capture_drift_evidence that need no Chrome/Evidently: simulated data and the summary table."""
 
-from ml.drift import comparisons
 from scripts.evidence.capture_drift_evidence import (
     data_page,
     summary_page,
     synthetic_lines,
     window_rows,
 )
+from scripts.evidence.drift_demo import comparisons
 
 
 def test_synthetic_lines_shift_only_shopee_after_reference_window():

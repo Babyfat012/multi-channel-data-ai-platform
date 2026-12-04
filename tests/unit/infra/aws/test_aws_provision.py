@@ -234,7 +234,7 @@ def test_stream_overlay_only_enables_kafka_flink_on_loopback():
         "flink-jobmanager",
         "flink-taskmanager",
         "debezium-connect",
-        "feast-pusher",
+        "feast-tools",
         "flink-ml-jobmanager",
         "flink-ml-taskmanager",
     }
@@ -328,16 +328,6 @@ def test_cdc_on_aws_enables_debezium_and_loads_dp1_cdc_variables(monkeypatch):
 def _mb(value: str) -> int:
     """'2560m' / '3g' -> MB."""
     return int(value[:-1]) * (1024 if value.endswith("g") else 1)
-
-
-@pytest.mark.parametrize("name", ["sku_return_feature_a.sql"])
-def test_stream_feature_checkpoints_go_to_disk_not_jobmanager_memory(name):
-    """The default checkpoint lives in JobManager memory (≤5 MB); stream A state is ~72 MB ⇒ it must go to a mounted directory."""
-    sql = (ROOT / "flink_jobs/ml" / name).read_text()
-    assert "SET 'state.checkpoints.dir' = 'file:///opt/flink/output/checkpoints';" in sql
-    stream = yaml.load((ROOT / "docker-compose.aws-stream.yml").read_text(), Loader=ComposeLoader)
-    for svc in ("flink-jobmanager", "flink-taskmanager"):
-        assert "/mnt/platform-data/flink:/opt/flink/output" in stream["services"][svc]["volumes"]
 
 
 def test_aws_flink_ml_cluster_uses_iam_and_disk_checkpoints():
@@ -690,8 +680,8 @@ def test_wave4_rag_reaches_pgvector_nodeport_with_iam_s3():
     assert "data_security_group_id" in rule
 
 
-def test_wave4_stream_feature_a_keeps_kafka_on_ebs_and_pushes_with_iam():
-    """Gap #12: Kafka writes logs to a volume (local too) and to EBS on AWS; the pusher has no key, Redis comes from Ansible."""
+def test_kafka_on_ebs_and_feast_tools_use_iam():
+    """Kafka writes logs to a volume (local too) and to EBS on AWS; the Feast tooling image has no key, Redis comes from Ansible."""
     base = yaml.load((ROOT / "docker-compose.yml").read_text(), Loader=ComposeLoader)["services"]
     assert base["kafka"]["environment"]["KAFKA_LOG_DIRS"] == "/var/lib/kafka/data"
     assert "kafka-data:/var/lib/kafka/data" in base["kafka"]["volumes"]
@@ -699,25 +689,22 @@ def test_wave4_stream_feature_a_keeps_kafka_on_ebs_and_pushes_with_iam():
         "services"
     ]
     assert stream["kafka"]["volumes"] == ["/mnt/platform-data/kafka:/var/lib/kafka/data"]
-    env = stream["feast-pusher"]["environment"]
+    env = stream["feast-tools"]["environment"]
     assert not {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "FEAST_S3_ENDPOINT_URL"} & set(env)
     assert env["FEAST_REDIS"].startswith("${PLATFORM_FEAST_REDIS:?")
     assert env["FEAST_REGISTRY"] == "s3://${LAKEHOUSE_BUCKET}/feature-store/registry.db"
 
 
-def test_wave4_flink_a_reads_replayed_topic_without_postgres_lookup():
-    """Variant A: reads exactly the topic the replay script publishes, writes the topic the pusher reads, no JDBC; the submit script picks the SQL."""
-    sql = (ROOT / "flink_jobs/ml/sku_return_feature_a.sql").read_text()
+def test_pyflink_job_reads_the_replayed_topic():
+    """The PyFlink job and its submit script use exactly the topic the replay script publishes; replay = approved Returns in order."""
     replay = (ROOT / "feature_store/replay_return_events.py").read_text()
     topic = replay.split('TOPIC = "')[1].split('"')[0]
-    assert f"'topic' = '{topic}'" in sql and "'topic' = 'ml.sku_return_24h'" in sql
-    assert "jdbc" not in sql.lower() and "@@PG_" not in sql
-    pusher = (ROOT / "feature_store/push_stream_features.py").read_text()
-    assert '"FEAST_PUSH_TOPIC", "ml.sku_return_24h"' in pusher
-    from scripts.ml.run_sku_return_feature import DEFAULT_SQL, render
+    from scripts.ml.run_stream_feature_jobs import TOPIC
 
-    assert DEFAULT_SQL == "flink_jobs/ml/sku_return_feature_a.sql"
-    assert render(sql) == sql  # variant A has no @@PG_ placeholders ⇒ no credentials needed
+    assert (
+        topic == TOPIC
+        and f'"{topic}"' in (ROOT / "flink_jobs/ml/sku_return_feature.py").read_text()
+    )
     replay_sql = (ROOT / "trino/queries/ml/return_events_replay.sql").read_text()
     assert "l.label = 1" in replay_sql and "ORDER BY l.label_available_at" in replay_sql
 
@@ -771,7 +758,7 @@ def test_wave5_ci_role_is_namespace_scoped_and_ecr_limited():
 
 def test_mle_drift_job_reads_s3_with_pipeline_reader_identity():
     """Drift monitoring on EKS: pipeline-runner SA (Pod Identity, read-only feature-store/*), no key, pinned Evidently,
-    includes a per-Channel shift comparison; the code mount is exactly the `ml` package."""
+    includes a per-Channel shift comparison; mounts the `ml` package plus the demo script it runs."""
     job = yaml.safe_load((ROOT / "infra/k8s/ml/drift-job.yaml").read_text())
     assert job["metadata"]["namespace"] == "kubeflow"
     spec = job["spec"]["template"]["spec"]
@@ -785,7 +772,11 @@ def test_mle_drift_job_reads_s3_with_pipeline_reader_identity():
     assert not {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} & {
         e["name"] for e in container["env"]
     }
-    assert container["volumeMounts"] == [{"name": "code", "mountPath": "/work/ml"}]
+    assert "python drift_demo.py" in command
+    assert container["volumeMounts"] == [
+        {"name": "code", "mountPath": "/work/ml"},
+        {"name": "demo", "mountPath": "/work/drift_demo.py", "subPath": "drift_demo.py"},
+    ]
     identity = (ROOT / "infra/aws/kubernetes/identity.tf").read_text()
     assert (
         'pipeline_reader = { namespace = "kubeflow", service_account = "pipeline-runner" }'

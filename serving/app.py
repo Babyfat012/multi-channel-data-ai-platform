@@ -6,7 +6,7 @@
   all       every route in one process (local runs and tests)
 
 Run: `uvicorn serving.app:app` from the repo root. Features need `FEAST_REPO_PATH` (feature_store/) plus the variables
-`feature_store.yaml` reads (FEAST_REGISTRY, FEAST_REDIS); policy needs `FEAST_RAG_REGISTRY` (+ RAG_PG_*).
+`feature_store.yaml` reads (FEAST_REGISTRY, FEAST_REDIS) and FEAST_PUBLICATION_ROOT; policy needs `FEAST_RAG_REGISTRY` (+ RAG_PG_*).
 """
 
 import os

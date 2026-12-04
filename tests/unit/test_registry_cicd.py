@@ -361,12 +361,15 @@ def test_compose_pipelines_use_machine_env_and_pipeline_a_flink_on_aws():
         assert "-f docker-compose.yml -f out/ci-compose-images.yaml" not in text
         assert "cleanup { sh 'rm -f .env' }" in text  # always removed, but after the rollback
     assert 'if [ "$DATA_STORAGE" != s3 ]; then python3 -m scripts.data.setup_airflow' in rag
-    # AWS: two PyFlink jobs on the Flink ML cluster, verify exactly 2 jobs RUNNING.
+    # Local and AWS: the same two PyFlink jobs on the Flink ML cluster, verify exactly 2 jobs RUNNING.
     assert 'COMPOSE="$COMPOSE" python3 -m scripts.ml.run_stream_feature_jobs' in stream
     assert 'want="ml-sku-return-24h-online ml-sku-return-24h-offline"' in stream
-    # Only the local branch fetches MinIO keys from Vault; AWS goes through the IAM role.
-    local_branch = stream.split("else\n", 1)[1].split("fi", 1)[0]
-    assert 'set +x; eval "$(scripts/shared/vault_env.sh minio)"' in local_branch
+    # Only a non-s3 run fetches MinIO keys from Vault; AWS goes through the IAM role.
+    assert (
+        'if [ "$DATA_STORAGE" != s3 ]; then set +x; eval "$(scripts/shared/vault_env.sh minio)"'
+        in stream
+    )
+    assert "sku_return_feature_a" not in stream and "feast-pusher" not in stream
 
 
 def test_agent_pipelines_pass_eval_skus_for_pipeline_a():
@@ -434,8 +437,8 @@ def test_compose_deploys_roll_back_to_the_last_good_release(name, checks):
     assert "cleanup { sh 'rm -f .env' }" in text and "always { sh 'rm -f .env' }" not in text
 
 
-def run_verify(tmp_path, storage, jobs, pusher="running", flink_up=True):
-    """Run the stream VERIFY_SH exactly as written in the Jenkinsfile, with fake curl/sleep/compose on PATH."""
+def run_verify(tmp_path, storage, jobs, flink_up=True):
+    """Run the stream VERIFY_SH exactly as written in the Jenkinsfile, with fake curl/sleep on PATH."""
     script = re.search(
         r"VERIFY_SH = '''(.*?)'''", read("infra/jenkins/stream-features.Jenkinsfile"), re.S
     ).group(1)
@@ -445,7 +448,6 @@ def run_verify(tmp_path, storage, jobs, pusher="running", flink_up=True):
     fakes = {
         "curl": f"echo '{overview}'" if flink_up else "exit 7",
         "sleep": "exit 0",
-        "compose": f"echo {pusher}",
     }
     for tool, body in fakes.items():
         (bin_dir / tool).write_text(f"#!/bin/sh\n{body}\n")
@@ -458,32 +460,19 @@ def run_verify(tmp_path, storage, jobs, pusher="running", flink_up=True):
     return subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
 
 
+@pytest.mark.parametrize("storage", ["s3", "minio"])
 @pytest.mark.parametrize(
-    ("storage", "jobs", "pusher", "flink_up", "ok"),
+    ("jobs", "flink_up", "ok"),
     [
-        ("s3", ["ml-sku-return-24h-online", "ml-sku-return-24h-offline"], "running", True, True),
-        (
-            "s3",
-            ["ml-sku-return-24h-online"] * 2 + ["ml-sku-return-24h-offline"],
-            "running",
-            True,
-            False,
-        ),
-        ("s3", ["ml-sku-return-24h-online"], "running", True, False),
-        ("s3", [], "running", False, False),  # Flink UI down
-        ("minio", ["ml-sku-return-24h"], "running", True, True),
-        (
-            "minio",
-            ["ml-sku-return-24h"],
-            "exited",
-            True,
-            False,
-        ),  # jobs fine, pusher down: still red
+        (["ml-sku-return-24h-online", "ml-sku-return-24h-offline"], True, True),
+        (["ml-sku-return-24h-online"] * 2 + ["ml-sku-return-24h-offline"], True, False),
+        (["ml-sku-return-24h-online"], True, False),
+        ([], False, False),  # Flink UI down
     ],
 )
-def test_stream_verify_script(tmp_path, storage, jobs, pusher, flink_up, ok):
-    """Each expected job RUNNING exactly once, and locally the pusher too; the job loop must not skip the pusher."""
-    result = run_verify(tmp_path, storage, jobs, pusher, flink_up)
+def test_stream_verify_script(tmp_path, storage, jobs, flink_up, ok):
+    """Each of the 2 PyFlink jobs RUNNING exactly once, the same check locally and on AWS."""
+    result = run_verify(tmp_path, storage, jobs, flink_up)
     assert (result.returncode == 0) is ok, result.stdout + result.stderr
 
 
@@ -755,7 +744,7 @@ def test_feature_repo_checks_and_applies_the_last_good_definitions_on_failure():
     ]
     assert [failure.index(s) for s in steps] == sorted(failure.index(s) for s in steps)
     assert "cleanup { sh 'rm -f .env' }" in text
-    # The checked SKU must exist on the target: AWS reads pipeline A's SKUs.
+    # The checked SKU must exist on the target: AWS reads the SKUs of the five-Channel data.
     assert "'-e', 'seller_sku=${CHECK_SKU}'" in text
     assert "env.PLATFORM_EVAL_SKUS.split(',')[0].trim() : 'sku-00001'" in text
 

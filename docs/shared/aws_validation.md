@@ -37,7 +37,7 @@ API, MCP server as their client), `/predict` straight to KServe, and KServe load
 Evidence: [LLM and agents](../ml-llm-platform/agents.md),
 [RAG](../ml-llm-platform/rag_pipeline.md#on-aws), [Web API](../ml-llm-platform/web_api_mcp.md#on-eks),
 [Observability](../ml-llm-platform/observability.md#on-eks), [CI/CD](../ml-llm-platform/cicd.md#on-aws),
-[eval](../ml-llm-platform/agent_evaluation.md#on-aws), [drift](../ml-llm-platform/drift_monitoring.md#on-aws-pipeline-a-2026-10-31);
+[eval](../ml-llm-platform/agent_evaluation.md#on-aws), [drift](../ml-llm-platform/drift_monitoring.md#on-aws-drift-job-2026-10-31);
 screenshots and receipts in `evidence/aws/`.
 
 | Capability | Status | Evidence / remaining work |

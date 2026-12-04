@@ -1,7 +1,7 @@
 """Bring back the shared ML/LLM base after a machine restart or an accidental `docker compose stop`.
 
-MinIO + PostgreSQL + Lakekeeper, kind registry, Vault (unseal), Jenkins, then reload Redis when it is empty (Redis in kind
-does not persist to disk). Does not start the LLM/agents (RAM-hungry). Safe to rerun.
+MinIO + PostgreSQL + Lakekeeper, kind registry, Vault (unseal), Jenkins, then say when Redis is empty (Redis in kind
+does not persist to disk; the ml_feature_materialize DAG republishes the batch). Does not start the LLM/agents (RAM-hungry). Safe to rerun.
 
     python3 -m scripts.shared.up_ml_base
 """
@@ -43,29 +43,10 @@ def main() -> None:
     setup_jenkins.main()
     keys = redis_keys()
     if keys == "0":
-        cutoff = os.environ.get(
-            "FEAST_ONLINE_END", "2026-10-13T00:00:00"
-        )  # online snapshot point = Gold Cutoff
-        run(
-            [
-                "docker",
-                "compose",
-                "--profile",
-                "ml-stream",
-                "run",
-                "--rm",
-                "--no-deps",
-                "feast-pusher",
-                "feast",
-                "materialize",
-                "2025-12-01T00:00:00",
-                cutoff,
-                "--views",
-                "sku_return_daily",
-            ],
-            capture=True,
+        # Batch features live in a published release (DB1/DB2); only the DAG rebuilds one.
+        print(
+            "Redis is empty: trigger the Airflow DAG ml_feature_materialize to republish the batch features"
         )
-        keys = redis_keys()
     print(f"ML Platform base ready: Redis {keys} keys, Vault unsealed, Jenkins :8090")
 
 

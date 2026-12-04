@@ -22,7 +22,16 @@ from scripts.common import load_env
 from scripts.ml.deploy_return_risk import mlflow_uri
 
 MODEL = "return-risk"
-SHOWN = ["test_rows", "prevalence", "pr_auc_model", "pr_auc_baseline", "pr_auc_champion"]
+# The gate is beats_baseline; the champion rows (bootstrap lower bound of the PR-AUC gain) only inform the approver.
+SHOWN = [
+    "test_rows",
+    "prevalence",
+    "pr_auc_model",
+    "pr_auc_baseline",
+    "pr_auc_champion",
+    "gain_lower_champion",
+    "beats_champion",
+]
 
 
 def aliases(client) -> dict[str, str]:

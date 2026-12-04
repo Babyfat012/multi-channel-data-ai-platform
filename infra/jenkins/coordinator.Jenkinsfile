@@ -17,7 +17,7 @@ pipeline {
     string(name: 'TARGET_CONTEXT', defaultValue: AWS ? env.PLATFORM_KUBE_CONTEXT : 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
     string(name: 'KUBE_CREDENTIAL', defaultValue: 'kind-kubeconfig', description: 'Jenkins file credential containing the target kubeconfig')
     string(name: 'EVAL_TIMEOUT', defaultValue: '600', description: 'Seconds to wait per eval question; the Coordinator calls the CPU LLM over many rounds. A short timeout abandons running sessions and piles load on the LLM (06/11: 180 s ⇒ 9/12)')
-    string(name: 'EVAL_SKUS', defaultValue: AWS ? env.PLATFORM_EVAL_SKUS : '', description: 'SKUs to evaluate agents on; empty = local set sku-0000x, AWS (pipeline A) fills APP-…')
+    string(name: 'EVAL_SKUS', defaultValue: AWS ? env.PLATFORM_EVAL_SKUS : '', description: 'SKUs to evaluate agents on; empty = local set sku-0000x, AWS fills APP-…')
   }
   environment {
     EVAL_SKUS = "${params.EVAL_SKUS}"

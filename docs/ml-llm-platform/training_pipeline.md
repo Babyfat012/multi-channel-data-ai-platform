@@ -166,12 +166,12 @@ s3://platform/feature-store/training_lines   (Spark export_training_lines.py: la
 - **Disable MLflow job execution** (`MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false`): this feature runs 7 huey processes
   using about 1 GB of RAM and once got the container OOM-killed. Tracking and the registry do not need it.
 
-## Finding: default v2 data has no signal
+## Finding: the order-lifecycle generator's data has no signal
 
 The first run (`small` set, 3,325 lines, test 757 lines) gave model PR-AUC **0.287**, baseline **0.291**, prevalence **0.291**.
 PR-AUC equal to prevalence means both the model and the baseline are only as good as guessing.
 
-Cause: the v2 generator (`generator/generate_order_lifecycle.py`, archived in git tag `v2-archive`) chose the return/refund scenario **independently** of SKU, Channel and price (every line
+Cause: the order-lifecycle generator (`generator/generate_order_lifecycle.py`, archived in git tag `v2-archive`) chose the return/refund scenario **independently** of SKU, Channel and price (every line
 has the same price and the same quantity), so the data has nothing to learn. The production gate correctly blocked this model.
 
 Fix: add the option `--sku-return-skew S`.

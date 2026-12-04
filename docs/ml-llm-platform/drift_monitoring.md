@@ -36,9 +36,9 @@ Limits:
 - Checked: both pipelines compile with KFP 2.17 (the training steps sit under the `drift-detected` condition) and `ml.drift.check`
   ran with Evidently 0.7.23 on synthetic data (no drift / price +50% / Shopee only). The monitor has not run on kind or EKS yet.
 
-The Job below is the earlier on-demand demo. Its columns (`seller_sku`, `label`) are not model inputs; it is kept to reproduce the evidence.
+The Job below is the earlier on-demand demo ([`scripts/evidence/drift_demo.py`](../../scripts/evidence/drift_demo.py)). Its columns (`seller_sku`, `label`) are not model inputs; it is kept to reproduce the evidence.
 
-<a id="on-aws-pipeline-a-2026-10-31"></a>
+<a id="on-aws-drift-job-2026-10-31"></a>
 ## Drift on EKS
 
 **Conclusion:** the comparison on stable data raises no alert. The comparison that simulates orders concentrating on one marketplace (Shopee only)
@@ -94,7 +94,7 @@ The purpose is to show the process works before moving it to EKS. The JS scores 
 
 The rerun's results **match the previous run down to every decimal place** ([drift-summary-eks.json](../evidence/aws/drift-summary-eks.json)), meaning the measurement is stable and reproducible.
 
-**Step 1 on EKS: reference and current data.** The screenshot below is built from the same `training_lines` dataset on S3 (the Job's input, 359,457 rows), using the function `ml.drift.comparisons` with `--reference-days 30`.
+**Step 1 on EKS: reference and current data.** The screenshot below is built from the same `training_lines` dataset on S3 (the Job's input, 359,457 rows), using the function `comparisons` of [`scripts/evidence/drift_demo.py`](../../scripts/evidence/drift_demo.py) with `--reference-days 30`.
 The computed row counts are **exactly equal** to `reference_rows`/`current_rows` in the Job's summary (stable 72,109 / 287,348; channel_shift 72,109 / 8,320).
 So the screenshot correctly describes the two data ranges Evidently compared:
 
@@ -126,6 +126,7 @@ This warning is a signal to recheck the model **before** trusting its prediction
 | Component | File |
 |---|---|
 | Drift check + summary | [`ml/drift.py`](../../ml/drift.py), test [`tests/unit/test_drift.py`](../../tests/unit/test_drift.py) |
+| Demo slices (reference / current) | [`scripts/evidence/drift_demo.py`](../../scripts/evidence/drift_demo.py), test [`tests/unit/scripts/evidence/test_drift_demo.py`](../../tests/unit/scripts/evidence/test_drift_demo.py) |
 | Results | [`evidence/mle-drift-summary-20261021.json`](../evidence/mle-drift-summary-20261021.json), HTML in `out/drift/` |
 
 ## How it is measured
@@ -155,7 +156,7 @@ unchanged (0.299 / 0.306 / 0.300). This matches the result that only `seller_sku
 ```bash
 uv run --no-project --with evidently==0.7.23 --with s3fs==2026.9.0 --with pyarrow \
   env PYTHONPATH=. AWS_ENDPOINT_URL_S3=http://localhost:9000 AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
-  python -m ml.drift --reference s3://platform/feature-store/training_lines \
+  python -m scripts.evidence.drift_demo --reference s3://platform/feature-store/training_lines \
     --out out/drift
 ```
 

@@ -2,7 +2,8 @@
 
 Must hold: (1) SKU snapshots match a pure-Python count: labels only count when
 `label_available_at <= snapshot` and within 90 days; (2) the training set drops labels known after the cutoff, converts
-money to the currency's minor units, and samples by a stable hash.
+money to the currency's minor units, and samples by a stable hash; (3) the `approved_returns_24h` backfill matches a
+pure-Python HOP 24h/1h count (the Flink definition) and keeps only windows ending in (since, until].
 
 Run on EC2 (/opt/platform) or locally with the image:
 docker run --rm --network none --read-only --tmpfs /tmp:rw,exec,size=1g \
@@ -23,14 +24,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
-from spark_jobs.lib.order_snapshot_ml import sku_daily_features, training_rows
+from spark_jobs.lib.order_snapshot_ml import sku_daily_features, sku_return_24h, training_rows
 
 CUTOFF = "2026-04-15T00:00:00Z"
 
 
-def ts(month, day, hour=0):
+def ts(month, day, hour=0, minute=0):
     """UTC timestamp in 2026."""
-    return datetime(2026, month, day, hour, tzinfo=timezone.utc)
+    return datetime(2026, month, day, hour, minute, tzinfo=timezone.utc)
 
 
 # (order_line_key, sku, created_at, channel, country, currency, quantity, line_net_amount)
@@ -63,8 +64,41 @@ def expected_daily(sku, day):
     return len(hits), sum(hits)
 
 
+# Backfill: (order_line_key, sku, label, label_available_at). k1 twice (a Gold rerun), r4 exactly on the hour,
+# r5 before `since` but inside the first windows, r6 after `until`, r7 a non-return.
+B_SINCE, B_UNTIL = ts(5, 2), ts(5, 3, 12)
+RETURNS = [
+    ("r1", "A", 1, ts(5, 2, 3) + timedelta(microseconds=1500)),
+    ("r1", "A", 1, ts(5, 2, 4)),
+    ("r2", "A", 1, ts(5, 2, 5, 30)),
+    ("r3", "B", 1, ts(5, 3, 1)),
+    ("r4", "A", 1, ts(5, 3, 3)),
+    ("r5", "B", 1, ts(5, 1, 20)),
+    ("r6", "A", 1, ts(5, 3, 12)),
+    ("r7", "A", 0, ts(5, 2, 6)),
+]
+
+
+def expected_24h():
+    """Pure-Python Flink definition: {(sku, end): returns with at in [end-24h, end)} for hourly ends in (since, until]."""
+    first = {}
+    for key, sku, label, at in RETURNS:
+        if label == 1:
+            first[key] = min(first.get(key, (sku, at)), (sku, at), key=lambda x: x[1])
+    out, end = {}, B_SINCE + timedelta(hours=1)
+    while end <= B_UNTIL:
+        for sku in {s for s, _ in first.values()}:
+            c = sum(
+                1 for s, at in first.values() if s == sku and end - timedelta(hours=24) <= at < end
+            )
+            if c:
+                out[(sku, end)] = c
+        end += timedelta(hours=1)
+    return out
+
+
 def main():
-    """Run both checks; failures raise AssertionError."""
+    """Run the three checks; failures raise AssertionError."""
     spark = (
         SparkSession.builder.master("local[1]")
         .appName("order-snapshot-ml-check")
@@ -115,7 +149,36 @@ def main():
         half = [r["line_id"] for r in training_rows(fact, labels, CUTOFF, 500).collect()]
         assert half == [r["line_id"] for r in training_rows(fact, labels, CUTOFF, 500).collect()]
         assert set(half) <= set(rows)
-        print(f"OK: {len(rows)} train rows; daily snapshots match the Python count")
+        returns = spark.createDataFrame(
+            [(k, label, at) for k, _, label, at in RETURNS],
+            "order_line_key string, label int, label_available_at timestamp",
+        )
+        lines = spark.createDataFrame(
+            sorted({(k, sku) for k, sku, _, _ in RETURNS}),
+            "order_line_key string, seller_sku string",
+        )
+        got = {
+            # Spark returns naive datetimes in the session time zone (UTC).
+            (r["seller_sku"], r["event_timestamp"].replace(tzinfo=timezone.utc)): r[
+                "approved_returns_24h"
+            ]
+            for r in sku_return_24h(
+                lines, returns, B_SINCE.isoformat(), B_UNTIL.isoformat()
+            ).collect()
+        }
+        want = expected_24h()
+        assert got == want, sorted(set(got.items()) ^ set(want.items()))[:5]
+        assert got[("A", ts(5, 2, 6))] == 2  # r1 once (duplicate dropped) + r2; r7 is not a return
+        assert (
+            got[("A", ts(5, 3, 4))] == 2
+        )  # r1 has left the window, r4 (exactly 03:00) has entered
+        assert (
+            got[("B", ts(5, 2, 1))] == 1
+        )  # r5 from before `since` still counts in the first windows
+        assert max(end for _, end in got) <= B_UNTIL  # r6 after until: no partial window written
+        print(
+            f"OK: {len(rows)} train rows; daily snapshots and {len(got)} 24h windows match the Python count"
+        )
     finally:
         spark.stop()
 

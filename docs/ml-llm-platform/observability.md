@@ -129,7 +129,7 @@ Deployed with `python3 -m scripts.shared.deploy_observability` (namespace `obser
 | Langfuse | langfuse/langfuse 2.95.11 (Deployment, DB `langfuse` on pgvector) | LLM prompt versions: system prompts of the three agents, `production` label synced to ConfigMap `kagent/agent-prompts`; deployed by [`deploy_langfuse`](../../scripts/llm/deploy_langfuse.py) | [`langfuse.yaml`](../../infra/k8s/observability/langfuse.yaml) |
 
 Data sources:
-- **Web API** (Feature API, from v7): `/metrics` with `http_requests_total{method,handler,status}` and
+- **Web API** (Feature API, since image tag `v7`): `/metrics` with `http_requests_total{method,handler,status}` and
   `http_request_duration_seconds{handler}` (prometheus_client, middleware in [`serving/app.py`](../../serving/app.py));
   MCP requests are grouped under `handler="/mcp"`.
 - **agentgateway**: `agentgateway_requests_total{route,status}`, `agentgateway_mcp_requests_total{method,resource}`
@@ -140,7 +140,7 @@ Data sources:
   card / SSN (HTTP 403 `pii_detected`) and masks email/phone/card in responses, counted in
   `agentgateway_guardrail_checks_total{phase,action}`. Phone numbers are not blocked in requests (quantities, prices and SKU codes are easily
   mistaken for them).
-- **Errors per MCP tool** (Feature API v8): `mcp_tool_calls_total{tool,outcome=ok|error}` — MCP errors return HTTP 200 with
+- **Errors per MCP tool** (Feature API, since image tag `v8`): `mcp_tool_calls_total{tool,outcome=ok|error}` — MCP errors return HTTP 200 with
   `isError`, so they are not visible through `http_requests_total`.
 - **llama.cpp (model A ×2, B)**: `llamacpp:predicted_tokens_seconds`, `llamacpp:requests_processing`, `llamacpp:prompt_tokens_cached_total` / `llamacpp:prompt_tokens_total` (prefix-cache hit).
 - **llm-d EPP**: `llm_d_epp_*` (per-replica queue, average KV use, scorer timings) on port 9090.

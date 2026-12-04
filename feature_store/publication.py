@@ -399,7 +399,7 @@ class PublishedFeatureStore:
 
 
 def load_published_store(repo):
-    """Opt-in via FEAST_PUBLICATION_ROOT; the old reader stays as is until the migration is enabled."""
+    """The only reader of SKU features (Feature API and KServe); FEAST_PUBLICATION_ROOT must be set."""
     connection = os.environ["FEAST_REDIS"]
     stream = make_store(repo, redis_database(connection, 0))
     catalog = S3Catalog(os.environ["FEAST_PUBLICATION_ROOT"])

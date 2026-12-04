@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ml import drift
+from scripts.evidence import drift_demo
 from scripts.evidence.chrome import chrome_page
 
 CHANNELS = ("amazon", "walmart", "shopify", "tiktok", "shopee")
@@ -138,7 +138,7 @@ async def shoot(page, url: str, path: Path, wait_text: str | None = None) -> Non
 
 async def data_png(frame: pd.DataFrame, source: str, png: Path) -> None:
     """Capture the step 1 image (two data windows) from the training_lines DataFrame; the intermediate HTML lives in a temp directory."""
-    pairs = drift.comparisons(frame, REFERENCE_DAYS, "shopee")
+    pairs = drift_demo.comparisons(frame, REFERENCE_DAYS, "shopee")
     with tempfile.TemporaryDirectory() as tmp:
         page_file = Path(tmp) / "data.html"
         page_file.write_text(data_page(window_rows(pairs), source))
@@ -166,7 +166,7 @@ async def main_async(args) -> None:
         parquet = html_dir / "training_lines.parquet"
         html_dir.mkdir(parents=True, exist_ok=True)
         frame.to_parquet(parquet)
-        drift.main(
+        drift_demo.main(
             ["--reference", str(parquet), "--shift-channel", "shopee", "--out", str(html_dir)]
         )
         summary = json.loads((html_dir / "summary.json").read_text())

@@ -9,7 +9,7 @@ The results below come from AWS runs; they do not confirm that the service is cu
 
 ## Two PyFlink jobs: online and offline (current version)
 
-This version replaces the old approach using Flink SQL + `feast-pusher` (described in the section below). There is only one PyFlink
+This version replaced the old approach using Flink SQL + `feast-pusher` (described in the section below; its code was removed, locally too). There is only one PyFlink
 DataStream file, but it is submitted as **two jobs** running in parallel. Each job reads Kafka with its own consumer group
 (so they do not compete for messages) and writes to its own store: the online job writes Redis, the offline job writes Parquet on S3.
 
@@ -56,7 +56,7 @@ docker compose --profile stream exec -T kafka /opt/kafka/bin/kafka-topics.sh --b
 python3 -m scripts.ml.run_stream_feature_jobs                       # submit 2 jobs
 # Mount the new script: the script is baked into the platform-feast image, and the old image replays messages WITHOUT event time.
 docker compose --profile stream --profile ml-stream run --rm -T --no-deps \
-  -v "$PWD/feature_store/replay_return_events.py:/opt/feature_store/replay_return_events.py:ro" feast-pusher \
+  -v "$PWD/feature_store/replay_return_events.py:/opt/feature_store/replay_return_events.py:ro" feast-tools \
   python replay_return_events.py < ~/return_events.jsonl     # replays 401,129 Returns
 # Check: CreateTime must be June 2026 (1782…), not the run time.
 docker compose --profile stream exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
@@ -120,8 +120,11 @@ The earlier check (up to 06-27 11:00) also matched 20,316/20,316 rows.
 
 **Limitation:** the check above stopped at 06-28 05:00, when the job had processed only about 40–48% of the messages. There is no check for the final window yet. The full-scale Compose rehearsal matched 114,638 windows before it stopped.
 
-<a id="on-aws-pipeline-a-2026-10-30"></a>
-## Previous version: Flink SQL + pusher on AWS
+<a id="on-aws-flink-sql-2026-10-30"></a>
+## Previous version: Flink SQL + pusher on AWS (code removed)
+
+The code of this version (`flink_jobs/ml/sku_return_feature_a.sql`, `feature_store/push_stream_features.py`,
+`scripts/ml/run_sku_return_feature.py`) is in git history only; the service was called `feast-pusher` (now `feast-tools`).
 
 The deployed order streams (Amazon notifications, TikTok webhooks) only report order status; they have no Return events.
 So on AWS, approved Returns are taken from the Gold layer and **replayed** into Kafka, in the order in which
@@ -161,9 +164,9 @@ Three errors in the first run (fixed):
    - The new taskmanager log showed the root cause: `Size of the state is larger than the maximum permitted memory-backed state.
      Size=72467011, maxSize=5242880`. The job had not declared a checkpoint location, so Flink kept checkpoints in the
      JobManager's memory (at most 5 MB), while the deduplication state + HOP window weighed about 80 MB.
-   - Fix: in [`sku_return_feature_a.sql`](../../flink_jobs/ml/sku_return_feature_a.sql) add
+   - Fix: in `sku_return_feature_a.sql` add
      `SET 'state.checkpoints.dir' = 'file:///opt/flink/output/checkpoints'` (a directory on the EBS volume, mounted into both the JobManager
-     and the taskmanager). Covered by test `test_stream_feature_checkpoints_go_to_disk_not_jobmanager_memory`.
+     and the taskmanager). The PyFlink cluster sets `execution.checkpointing.dir` the same way.
    - Before the fix, the feature reached the API but only up to the 2026-06-27 09:00 window.
 
 After the fix, the new job ran through all 3 days of replayed data: 401,129 events in, 76/76 checkpoints succeeded (each
@@ -208,24 +211,35 @@ The offline file on S3 was read back with [`offline_store_proof.sh`](../../scrip
 ![Offline store on S3: sku_return_24h.parquet 1,142,557 rows, 2,000 SKUs; final values match Redis; hourly history of BEA-01708](../evidence/aws/stream-offline-parquet-s3-20261107.png)
 
 The final window stops at 06-29 22:00, not 06-30 00:00. Reason: the watermark always lags the latest event by 1 hour, and
-the stream never ends by itself, so the later windows were never closed. Job code: [`sku_return_feature_a.sql`](../../flink_jobs/ml/sku_return_feature_a.sql),
-replay: [`replay_return_events.py`](../../feature_store/replay_return_events.py),
-[`return_events_replay.sql`](../../trino/queries/ml/return_events_replay.sql), pusher:
-[`push_stream_features.py`](../../feature_store/push_stream_features.py).
+the stream never ends by itself, so the later windows were never closed. Replay (still used):
+[`replay_return_events.py`](../../feature_store/replay_return_events.py),
+[`return_events_replay.sql`](../../trino/queries/ml/return_events_replay.sql).
+
+## Backfill of the history (code only, not run on AWS yet)
+
+The replay covers only a few days before the Cutoff, so `approved_returns_24h` is empty for most of the training range.
+[`backfill_sku_return_24h.py`](../../spark_jobs/gold/backfill_sku_return_24h.py) computes the earlier windows from Gold with
+the same definition as the PyFlink job (`sku_return_24h` in [`order_snapshot_ml.py`](../../spark_jobs/lib/order_snapshot_ml.py):
+one row per approved Order Line, HOP 24h sliding 1h, window end = `event_timestamp`) and writes them to
+`<offline dir>/backfill/`, which Feast reads together with the Flink parts.
+
+- `--until` = the start of the replay window, so Spark and Flink never write the same window.
+- Known edge: the Flink windows ending in the first 24 h of the replay still miss the Returns from before the replay.
+- Checked locally: [`check_order_snapshot_ml.py`](../../tests/spark/check_order_snapshot_ml.py) compares the result with a
+  pure-Python count (duplicate Order Line, a Return exactly on the hour, Returns before `since` and after `until`).
+- Still to do: run it on AWS, cross-check with the Flink offline rows on the replay days, then retrain `return-risk`.
 
 ## CI/CD
 
 [`infra/jenkins/stream-features.Jenkinsfile`](../../infra/jenkins/stream-features.Jenkinsfile): test (ruff, docstrings, Spark
-check [`check_order_snapshot_ml.py`](../../tests/spark/check_order_snapshot_ml.py)) → build the Flink, Feast and Flink ML images
+check [`check_order_snapshot_ml.py`](../../tests/spark/check_order_snapshot_ml.py)) → build the Flink ML image
 and run `tests/flink` inside the image → deploy → verify.
 
-- `DATA_STORAGE=s3` (AWS): Kafka + the Flink ML cluster; [`run_stream_feature_jobs.py`](../../scripts/ml/run_stream_feature_jobs.py)
-  cancels jobs with the same name, then submits the 2 PyFlink jobs. Verify: exactly 2 jobs RUNNING.
-- Compose dev stack: the Flink SQL variant A [`sku_return_feature_a.sql`](../../flink_jobs/ml/sku_return_feature_a.sql) + `feast-pusher`,
-  submitted by [`run_sku_return_feature.py`](../../scripts/ml/run_sku_return_feature.py). Verify: 1 job `ml-sku-return-24h` RUNNING
-  and the pusher running.
+Local (`DATA_STORAGE=minio`, MinIO + Redis in kind) and AWS (`s3`) run the same code: Kafka + the Flink ML cluster;
+[`run_stream_feature_jobs.py`](../../scripts/ml/run_stream_feature_jobs.py) cancels jobs with the same name, then submits
+the 2 PyFlink jobs. Verify: exactly 2 jobs RUNNING. Feature views are registered by the `feature-repo` job.
 
-The earlier order-lifecycle (v2) variant, which looked SKUs up in a PostgreSQL warehouse, was removed with that pipeline
+The earlier order-lifecycle variant, which looked SKUs up in a PostgreSQL warehouse, was removed with that pipeline
 (archived in git tag `v2-archive`).
 
 [Section index](README.md) · [Main index](../README.md)

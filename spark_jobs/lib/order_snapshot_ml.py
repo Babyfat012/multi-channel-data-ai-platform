@@ -81,3 +81,26 @@ def sku_daily_features(fact: DataFrame, labels: DataFrame, cutoff) -> DataFrame:
         positive.cast("bigint").alias("positive_count_90d"),
         F.when(labeled > 0, positive / labeled).alias("return_or_refund_rate_90d"),
     )
+
+
+def sku_return_24h(fact: DataFrame, labels: DataFrame, since, until) -> DataFrame:
+    """History of the stream feature `approved_returns_24h`, same count as flink_jobs/ml/sku_return_feature.py.
+
+    One approved Return = one Order Line with label 1, at `label_available_at` (to the millisecond, as the replay sends it);
+    HOP 24h sliding 1h aligned to the hour, window [end-24h, end), one row per SKU and window with at least one Return.
+    Keeps windows with `since < end <= until`: every window is complete because Gold already holds all its Returns.
+    """
+    start, stop = F.lit(since).cast("timestamp"), F.lit(until).cast("timestamp")
+    returns = (
+        labels.filter(F.col("label") == 1)
+        .groupBy("order_line_key")  # Flink drops a replayed Order Line twice: count it once
+        .agg(F.date_trunc("millisecond", F.min("label_available_at")).alias("at"))
+        .filter((F.col("at") >= start - F.expr("INTERVAL 24 HOURS")) & (F.col("at") < stop))
+        .join(fact.select("order_line_key", "seller_sku"), "order_line_key")
+    )
+    windows = returns.groupBy("seller_sku", F.window("at", "24 hours", "1 hour").alias("w")).count()
+    return windows.filter((F.col("w.end") > start) & (F.col("w.end") <= stop)).select(
+        "seller_sku",
+        F.col("w.end").alias("event_timestamp"),
+        F.col("count").cast("bigint").alias("approved_returns_24h"),
+    )

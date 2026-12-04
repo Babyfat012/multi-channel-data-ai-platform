@@ -19,10 +19,7 @@ TARGETS: dict[str, tuple[str, ...]] = {
     ),  # feature-repo runs feast plan/apply through its run_feast()
     "infra/jenkins/feature-repo.Jenkinsfile": ("feature-repo",),
     "flink_jobs/ml/": ("stream-features",),
-    "infra/docker/Dockerfile.flink": ("stream-features",),
     "infra/docker/Dockerfile.flink-ml": ("stream-features",),
-    "infra/docker/Dockerfile.feast": ("stream-features",),
-    "scripts/ml/run_sku_return_feature.py": ("stream-features",),
     "scripts/ml/run_stream_feature_jobs.py": ("stream-features",),
     "infra/jenkins/stream-features.Jenkinsfile": ("stream-features",),
     # rag/ is bind-mounted into Airflow; the Serving API image also copies these modules (Dockerfile.serving).

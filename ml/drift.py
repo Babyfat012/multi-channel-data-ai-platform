@@ -5,25 +5,19 @@ alias `production` (MLflow artifact `data/train`); current = labeled lines newer
 (its train + test windows); columns = the model inputs (train_lib.FEATURES) + label. Labels arrive ~30 days
 after the Order, so "current" lags the calendar by that much. Drift ⇒ train, unless a challenger awaits approval.
 
-Demo CLI (AWS evidence 2026-10-31, Job infra/k8s/ml/drift-job.yaml): slices of one training_lines file on
-DEMO_COLUMNS, which are NOT model inputs (seller_sku is not a feature, label is the target).
-Run: `python -m ml.drift --reference <parquet> [--shift-channel <channel>] --out out/drift`.
+The on-demand AWS demo of 2026-10-31 (Job infra/k8s/ml/drift-job.yaml) lives in scripts/evidence/drift_demo.py.
 """
 
 from __future__ import annotations
 
-import argparse
-import json
 from pathlib import Path
 
 import pandas as pd
 
-# Standalone on purpose (no ml.train_lib import): the demo Job mounts only this file. The monitor passes
+# No ml.train_lib import on purpose: the demo Job mounts only this file (+ drift_demo.py). The monitor passes
 # train_lib.CATEGORICAL + ["label"] and train_lib.NUMERIC itself.
-DEMO_COLUMNS = ["seller_sku", "label"]
 # Jensen-Shannon thresholds for categoricals; others keep Evidently's default (0.1, or its numeric method's).
-# seller_sku has ~100 values: sampling noise of ~1,000 rows alone gives a distance of ~0.14, hence 0.2.
-THRESHOLDS = {"seller_sku": 0.2, "label": 0.1}
+THRESHOLDS = {"label": 0.1}
 
 
 def summarize(snapshot: dict) -> dict:
@@ -63,8 +57,9 @@ def check(
     reference: pd.DataFrame,
     current: pd.DataFrame,
     html: Path,
-    categorical: list[str] = DEMO_COLUMNS,
+    categorical: list[str],
     numeric: list[str] = (),
+    thresholds: dict[str, float] = THRESHOLDS,
 ) -> dict:
     """Run DataDriftPreset (Jensen-Shannon for categoricals, Evidently's default for numerics), save HTML,
     return the summary. A numeric column empty on either side cannot be scored (Evidently raises): it is left
@@ -88,7 +83,7 @@ def check(
     data = [Dataset.from_pandas(typed(f), data_definition=definition) for f in (current, reference)]
     preset = DataDriftPreset(
         cat_method="jensenshannon",
-        per_column_threshold={c: t for c, t in THRESHOLDS.items() if c in categorical},
+        per_column_threshold={c: t for c, t in thresholds.items() if c in categorical},
     )
     snapshot = Report([preset]).run(*data)
     html.parent.mkdir(parents=True, exist_ok=True)
@@ -117,48 +112,3 @@ def decide(alert: bool, current_rows: int, min_rows: int, pending: str | None) -
     if pending is not None:
         return "skip", f"drift, but challenger v{pending} is still awaiting approval"
     return "train", "drift"
-
-
-def comparisons(frame: pd.DataFrame, reference_days: int, shift_channel: str | None = None) -> dict:
-    """(reference, current) pairs: `stable` = first N days vs the rest; `channel_shift` = first N days vs
-    the rest of one Channel only (order mix shifting to one Marketplace) — a drift scenario buildable on pipeline A."""
-    day = pd.to_datetime(frame["event_timestamp"], utc=True).dt.normalize()
-    boundary = day.min() + pd.Timedelta(days=reference_days)
-    reference, later = frame[day < boundary], frame[day >= boundary]
-    pairs = {"stable": (reference, later)}
-    if shift_channel:
-        current = later[later["channel"] == shift_channel]
-        if current.empty:
-            raise ValueError(f"no rows for Channel {shift_channel!r} after the reference boundary")
-        pairs["channel_shift"] = (reference, current)
-    return pairs
-
-
-def main(argv=None):
-    """Comparisons: stable and Channel shift (if given)."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "--reference", required=True, help="Parquet training_lines (local or s3://)"
-    )
-    parser.add_argument("--reference-days", type=int, default=30)
-    parser.add_argument(
-        "--shift-channel", help="e.g. shopee: the current batch holds one Channel only"
-    )
-    parser.add_argument("--out", type=Path, default=Path("out/drift"))
-    args = parser.parse_args(argv)
-    frame = pd.read_parquet(args.reference)
-    pairs = comparisons(frame, args.reference_days, args.shift_channel)
-    results = {
-        name: {
-            "reference_rows": len(ref),
-            "current_rows": len(cur),
-            **check(ref, cur, args.out / f"{name}.html"),
-        }
-        for name, (ref, cur) in pairs.items()
-    }
-    (args.out / "summary.json").write_text(json.dumps(results, indent=2))
-    print(json.dumps(results, indent=2))
-
-
-if __name__ == "__main__":
-    main()

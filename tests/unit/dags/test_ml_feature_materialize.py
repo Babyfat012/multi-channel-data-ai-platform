@@ -1,4 +1,4 @@
-"""ml_feature_materialize: the publisher call, the full_reload switch and the empty-Redis guard."""
+"""ml_feature_materialize: the publisher call and the Feast plan/apply helper."""
 
 from __future__ import annotations
 
@@ -9,60 +9,13 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-from feature_store.check_online_store import check_incremental_online_store
-
 ROOT = Path(__file__).resolve().parents[3]
 DAG = (ROOT / "dags/ml_feature_materialize.py").read_text()
-
-
-def test_full_reload_param_is_a_boolean_defaulting_to_false():
-    """full_reload is opt-in: a normal run never reloads the whole batch."""
-    parameter = next(
-        value
-        for node in ast.walk(ast.parse(DAG))
-        if isinstance(node, ast.Dict)
-        for key, value in zip(node.keys, node.values, strict=True)
-        if isinstance(key, ast.Constant) and key.value == "full_reload"
-    )
-    assert ast.literal_eval(parameter.args[0]) is False
-    assert {kw.arg: ast.literal_eval(kw.value) for kw in parameter.keywords}["type"] == "boolean"
 
 
 def test_run_feast_signature_takes_context_only_as_kwargs():
     """`def run_feast(*args, params=None)` ⇒ Airflow 2.10 raises 'params ... reserved' with 4 op_args."""
     assert "def run_feast(*args, **context):" in DAG
-
-
-@pytest.mark.parametrize(
-    ("keys", "last_end", "blocked"),
-    [(0, None, False), (2, None, False), (0, "2026-06-30", True), (2, "2026-06-30", False)],
-)
-def test_guard_distinguishes_bootstrap_from_lost_online_data(keys, last_end, blocked):
-    """The first load is allowed; a total loss after materialize must fail clearly, never self-correcting the watermark."""
-    store = Mock()
-    store.get_feature_view.return_value.most_recent_end_time = last_end
-    redis = Mock()
-    redis.dbsize.return_value = keys
-    if blocked:
-        with pytest.raises(RuntimeError, match="full_reload=true"):
-            check_incremental_online_store(store, redis)
-    else:
-        check_incremental_online_store(store, redis)
-    store.get_feature_view.assert_called_once_with("sku_return_daily")
-    redis.dbsize.assert_called_once_with()
-
-
-@pytest.mark.parametrize("failure", ["registry", "redis"])
-def test_guard_does_not_treat_dependency_failure_as_first_load(failure):
-    """If the registry/Redis cannot be read, fail; never interpret it as never loaded."""
-    store, redis = Mock(), Mock()
-    store.get_feature_view.return_value.most_recent_end_time = None
-    if failure == "registry":
-        store.get_feature_view.side_effect = ConnectionError("registry unavailable")
-    else:
-        redis.dbsize.side_effect = ConnectionError("redis unavailable")
-    with pytest.raises(ConnectionError, match="unavailable"):
-        check_incremental_online_store(store, redis)
 
 
 def _run_feast_with_fake_runtime():
@@ -90,19 +43,17 @@ def _run_feast_with_fake_runtime():
     return scope["run_feast"], run
 
 
-def test_feast_apply_excludes_guard_helper():
-    """Feast apply imports only feature definitions, not the check script."""
-    assert "check_online_store.py" in (ROOT / "feature_store/.feastignore").read_text().splitlines()
+def test_feast_apply_excludes_publisher_scripts():
+    """Feast apply imports only feature definitions, not the publisher scripts."""
+    ignored = (ROOT / "feature_store/.feastignore").read_text().splitlines()
+    assert {"publish_batch.py", "publication.py"} <= set(ignored)
 
 
-@pytest.mark.parametrize("full_reload", [False, True])
-def test_publication_operator_invokes_isolated_publisher(full_reload):
-    """The new DAG path calls the publisher once with the right root and recovery flag."""
+def test_publication_operator_invokes_isolated_publisher():
+    """The DAG calls the publisher once with the right root."""
     run_feast, run = _run_feast_with_fake_runtime()
-    run_feast("publish-batch", "--end", "E", params={"full_reload": full_reload})
+    run_feast("publish-batch", "--end", "E", params={})
     command = ["feast-python", "-m", "publish_batch", "--end", "E"]
-    if full_reload:
-        command.append("--full-reload")
     run.assert_called_once()
     assert run.call_args.args[0] == command
     assert (
@@ -111,7 +62,7 @@ def test_publication_operator_invokes_isolated_publisher(full_reload):
     assert run.call_args.kwargs["check"] is True
 
 
-def test_dag_no_longer_registers_features():
+def test_feature_registration_lives_in_jenkins_feature_repo():
     """Definitions change with code, not with data: `feast apply` lives in the Jenkins feature-repo job."""
     assert "feast_apply" not in DAG
     jenkinsfile = (ROOT / "infra/jenkins/feature-repo.Jenkinsfile").read_text()

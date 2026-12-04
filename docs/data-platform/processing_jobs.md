@@ -228,7 +228,7 @@ Output row counts in the `*-live` directories of the continuous run (counted wit
 | `tiktok-hop-5m-1m-live` | 37,863 | 37,870 | missing the last 7 windows, same reason |
 | `late-amazon-live` | 6,674 | 10,166 | nondeterministic: this number depends on when each partition emits its watermark |
 
-The ML job `ml-sku-return-24h` was not resubmitted in this session (a screenshot of it Running is already in [Streaming Feature](../ml-llm-platform/stream_features.md#on-aws-pipeline-a-2026-10-30)).
+The ML job `ml-sku-return-24h` was not resubmitted in this session (a screenshot of it Running is already in [Streaming Feature](../ml-llm-platform/stream_features.md#on-aws-flink-sql-2026-10-30)).
 
 The table below summarizes each job of the bounded run, with numbers from the manifest:
 
@@ -249,6 +249,6 @@ Notes on reading the screenshots above:
 - The Completed Jobs screenshot only confirms the late job FINISHED. The continuous run adds an AWS terminal screenshot extracting three late messages and checking that `event_time <= watermark` holds for 6,674/6,674 rows ([screenshot](../evidence/aws/flink-late-arrival-live.png)).
 - There is still no AWS Flink UI screenshot with the watermark operator opened. **Local** screenshot of the same late job: [watermark and late messages](reference/flink.md#catching-late-messages-with-a-watermark) (local Flink UI).
 - The number 10,166 is nondeterministic: the watermark is emitted periodically, so this number differs from the 19,729 out-of-order messages the generator counts over the whole dataset.
-- The long-running window on AWS (24 hours, sliding 1 hour) has [its own operator/checkpoint screenshot](../ml-llm-platform/stream_features.md#on-aws-pipeline-a-2026-10-30).
+- The long-running window on AWS (24 hours, sliding 1 hour) has [its own operator/checkpoint screenshot](../ml-llm-platform/stream_features.md#on-aws-flink-sql-2026-10-30).
 
 [Section index](README.md) · [Main index](../README.md)

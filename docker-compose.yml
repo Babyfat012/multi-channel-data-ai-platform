@@ -296,13 +296,12 @@ services:
     volumes: [./flink_jobs:/opt/flink/jobs:ro, ./out/flink:/opt/flink/output]
     mem_limit: 1280m
 
-  # ML Platform: reads stream features Flink writes to Kafka and pushes them into Feast (Redis in kind + Parquet on MinIO).
+  # ML Platform: Feast/Kafka tooling image for one-off `run --rm` commands (feast CLI, replay_return_events.py); not a service.
   # Run scripts/ml/setup_kind_feature_store.py first so Redis exists.
-  feast-pusher:
+  feast-tools:
     build: {context: ., dockerfile: infra/docker/Dockerfile.feast}
     image: platform-feast:0.66.0
     profiles: [ml-stream]
-    command: ["python", "push_stream_features.py"]
     environment:
       AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
       AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
@@ -312,7 +311,6 @@ services:
       FEAST_SKU_RETURN_24H_PATH: s3://${MINIO_BUCKET}/feature-store/sku_return_24h/
       FEAST_REDIS: platform-control-plane:30379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    restart: on-failure
     mem_limit: 768m
 
   # ML Platform: a separate Flink 2.2 cluster running the PyFlink stream feature jobs (2 jobs: online → Redis, offline → Parquet).

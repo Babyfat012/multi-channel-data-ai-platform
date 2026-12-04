@@ -2,8 +2,8 @@
 
 - `sku_return_daily`: 90-day return rate snapshotted daily; Parquet written by
   `spark_jobs/gold/export_sku_daily_features.py`, Airflow materializes it to Redis.
-- `sku_return_24h`: number of approved Returns in the last 24h; computed by Flink, `push_stream_features.py`
-  pushes it to both Redis and offline Parquet (so training uses a PIT join like the batch feature).
+- `sku_return_24h`: number of approved Returns in the last 24h; two PyFlink jobs (flink_jobs/ml/sku_return_feature.py)
+  push it to Redis and append it to offline Parquet (so training uses a PIT join like the batch feature).
 """
 
 import os
@@ -39,8 +39,8 @@ sku_return_daily = FeatureView(
     source=sku_daily_source,
 )
 
-# Push overwrites the whole file every time (read + rewrite), so it must be ONE file that exists beforehand:
-# push_stream_features.py creates an empty file on startup.
+# Offline = a directory of part files the offline PyFlink job appends; stream_offline.py writes a 0-row part
+# so Feast has a schema before the first window closes.
 sku_return_24h_push = PushSource(
     name="sku_return_24h_push",
     batch_source=FileSource(

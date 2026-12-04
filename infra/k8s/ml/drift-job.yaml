@@ -1,6 +1,9 @@
-# Data drift check on AWS (Evidently) for the return-risk model inputs on pipeline A training_lines in S3.
+# On-demand drift demo on AWS (Evidently): slices of the Gold training_lines in S3 (scripts/evidence/drift_demo.py).
+# The real monitor is the KFP pipeline return-risk-monitor (ml/training_pipeline.py).
 # Runs in ns kubeflow as SA pipeline-runner (Pod Identity READ-only on feature-store/*), no keys.
-# Code loaded from ConfigMap `drift-code` (built from ml/drift.py, see the runbook); result = summary JSON in the Job log.
+# Code loaded from ConfigMap `drift-code`; result = summary JSON in the Job log. Build it from the repo root:
+#   kubectl -n kubeflow create configmap drift-code --from-file=drift.py=ml/drift.py --from-file=init=ml/__init__.py \
+#     --from-file=drift_demo.py=scripts/evidence/drift_demo.py
 # The pod stays 15 extra minutes after finishing to fetch the Evidently HTML: kubectl -n kubeflow cp <pod>:/tmp/drift ./drift-eks (see docs/ml-llm-platform/drift_monitoring.md).
 # @@LAKEHOUSE_BUCKET@@ / @@AWS_REGION@@ filled in at apply time (sed).
 apiVersion: batch/v1
@@ -22,7 +25,7 @@ spec:
           # pandas 3 dropped infer_dtype_from_object which Evidently 0.7 needs ⇒ pin pandas 2.
           args:
             - pip install --quiet --no-cache-dir "evidently==0.7.23" "pandas==2.3.3" "s3fs==2026.9.0" pyarrow
-              && cd /work && python -m ml.drift --reference "s3://@@LAKEHOUSE_BUCKET@@/feature-store/training_lines"
+              && cd /work && python drift_demo.py --reference "s3://@@LAKEHOUSE_BUCKET@@/feature-store/training_lines"
               --reference-days 30 --shift-channel shopee --out /tmp/drift
               && echo "HTML in /tmp/drift; keeping pod 15 minutes for kubectl cp" && sleep 900
           env:
@@ -30,6 +33,7 @@ spec:
             - {name: AWS_DEFAULT_REGION, value: "@@AWS_REGION@@"}
           volumeMounts:
             - {name: code, mountPath: /work/ml}
+            - {name: demo, mountPath: /work/drift_demo.py, subPath: drift_demo.py}
           resources:
             requests: {cpu: 500m, memory: 1Gi}
             limits: {memory: 3Gi}
@@ -40,3 +44,6 @@ spec:
             items:
               - {key: drift.py, path: drift.py}
               - {key: init, path: __init__.py}
+        - name: demo
+          configMap:
+            name: drift-code

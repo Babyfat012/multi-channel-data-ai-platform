@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 FEAST = "/home/airflow/feast-venv/bin/feast"
 FEAST_PYTHON = "/home/airflow/feast-venv/bin/python"
 ENSURE_24H = (
-    "import os; from push_stream_features import ensure_offline_file; "
+    "import os; from stream_offline import ensure_offline_file; "
     "ensure_offline_file(os.environ['FEAST_SKU_RETURN_24H_PATH'])"
 )
 REPO = "/opt/feature_store"
@@ -38,12 +38,13 @@ CUTOFF = "{{ var.value.platform_ml_cutoff }}"
 # Spark writes via s3a://, Feast reads the same location via s3://.
 SPARK_ROOT = "{{ var.value.platform_feast_root | replace('s3://', 's3a://') }}"
 SPARK_OUTPUT = SPARK_ROOT + "/sku_daily"
+# Same Gold fact table DP2 writes and DP3/DP4 read.
+FACT_TABLE = ["--fact-table", "{{ var.value.platform_gold_fact_table }}"]
 
 
 def run_feast(*args, **context):
     """Run the Feast CLI on a copy of the repo (mounted read-only), with credentials fetched at run time."""
-    # Do not declare `params=` in the signature: Airflow forbids context names clashing with *args positions (ValueError reserved).
-    params = context.get("params")
+    # Airflow passes its context as keywords; never name one (e.g. `params=`) in the signature: it clashes with *args.
     root = Variable.get("platform_feast_root")
     redis = Variable.get("platform_feast_redis")
     if not redis:
@@ -68,8 +69,6 @@ def run_feast(*args, **context):
         repo = shutil.copytree(REPO, f"{tmp}/repo")
         if args[0] == "publish-batch":
             command = [FEAST_PYTHON, "-m", "publish_batch", *args[1:]]
-            if (params or {}).get("full_reload"):
-                command.append("--full-reload")
             subprocess.run(command, cwd=repo, env=env, check=True, timeout=3600)
             return
         if args[0] in ("plan", "apply"):
@@ -89,25 +88,20 @@ with DAG(
     description="SKU features after each new Gold + labels: Parquet → separate batch → reconcile → publish Redis A/B",
     start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
     # Diagram "after each new Gold": every successful dp3_return_labels run, nightly or by hand. Dataset runs use
-    # the default params (end = Gold Cutoff, full_reload=false): an empty Redis fails loudly, it is not refilled.
+    # the default end (= Gold Cutoff). Each run loads the full batch into the spare slot, so an emptied Redis heals on the next run.
     schedule=[GOLD_LABELS],
     catchup=False,
     is_paused_upon_creation=False,
     max_active_runs=1,
     params={
         "end": Param("", type="string", description="Simulated point in time; empty = Gold Cutoff"),
-        "full_reload": Param(
-            False,
-            type="boolean",
-            description="Allow recovery when the online release being served has lost its data",
-        ),
     },
     tags=["platform", "ml-platform", "feature-store"],
 ) as dag:
     export = PlatformSparkSubmitOperator(
         task_id="export_sku_daily",
         application="/opt/spark_jobs/gold/export_sku_daily_features.py",
-        application_args=["--cutoff", CUTOFF, "--output", SPARK_OUTPUT],
+        application_args=["--cutoff", CUTOFF, "--output", SPARK_OUTPUT, *FACT_TABLE],
         conn_id="spark_default",
         packages="{{ var.value.platform_spark_packages }},org.apache.hadoop:hadoop-aws:3.3.4",
         driver_memory="1g",
@@ -124,6 +118,7 @@ with DAG(
             # 2‰ ≈ 360k lines: the offline Feast PIT join runs pandas in ONE KFP pod; 1% (1.8M) OOMs an 8 GB node.
             "--sample-per-mille",
             "2",
+            *FACT_TABLE,
         ],
         conn_id="spark_default",
         packages="{{ var.value.platform_spark_packages }},org.apache.hadoop:hadoop-aws:3.3.4",

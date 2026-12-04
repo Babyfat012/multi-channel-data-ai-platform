@@ -22,13 +22,8 @@ router = APIRouter()
 
 
 def load_store():
-    """Load Feast only in a real run, so tests do not need feast installed."""
-    from feast import FeatureStore
-
-    repo = os.environ.get("FEAST_REPO_PATH", "feature_store")
-    if os.environ.get("FEAST_PUBLICATION_ROOT"):
-        return load_published_store(repo)
-    return FeatureStore(repo)
+    """Open the published batch release + stream store; FEAST_PUBLICATION_ROOT is required (KeyError ⇒ pod not ready)."""
+    return load_published_store(os.environ.get("FEAST_REPO_PATH", "feature_store"))
 
 
 async def fetch_features(store, requested_skus):
@@ -55,7 +50,7 @@ async def fetch_features(store, requested_skus):
     by_view = dict(zip(VIEWS, results, strict=True))
     daily, stream = by_view["sku_return_daily"], by_view["sku_return_24h"]
     release = None if isinstance(daily, Exception) else getattr(daily, "release", None)
-    # Legacy/mock OnlineResponse has no real release metadata.
+    # Test fakes return no release metadata.
     release = release if isinstance(getattr(release, "release_id", None), str) else None
     rows = []
     for i, sku in enumerate(skus):

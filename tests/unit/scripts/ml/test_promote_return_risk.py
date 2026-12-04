@@ -78,9 +78,16 @@ def test_rerun_after_a_crash_keeps_the_rollback_target():
 
 def test_show_returns_the_challenger_and_warns_on_a_stale_comparison(capsys):
     """Scored against v2 but production is now v3 ⇒ the comparison is stale, say so."""
-    metrics = {"pr_auc_model": 0.36, "pr_auc_champion": 0.34, "champion_version": 2.0}
+    metrics = {
+        "pr_auc_model": 0.36,
+        "pr_auc_champion": 0.34,
+        "beats_champion": 0.0,
+        "champion_version": 2.0,
+    }
     assert show(Registry({"production": 3, "challenger": 5}, metrics=metrics)) == "5"
-    assert "not scored against the current production v3" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "not scored against the current production v3" in err
+    assert "pr_auc_champion" in err and "beats_champion" in err
     metrics["champion_version"] = 3.0
     show(Registry({"production": 3, "challenger": 5}, metrics=metrics))
     assert "WARNING" not in capsys.readouterr().err
