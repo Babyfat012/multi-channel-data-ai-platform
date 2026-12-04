@@ -46,7 +46,7 @@ correctly reports drift on column `seller_sku`, with a score of 0.2028, above th
 
 Method:
 
-- Data: the `training_lines` table on S3 in the AWS environment (`s3://platform-665116832975-lakehouse/feature-store/training_lines`, 2‰ sample).
+- Data: the `training_lines` table on S3 in the AWS environment (`s3://platform-<account-id>-lakehouse/feature-store/training_lines`, 2‰ sample).
 - Two comparisons, both using the first 30 days as reference data:
   - `stable`: compared with all the data after that. This is the no-change case, so no alert is expected.
   - `channel_shift`: compared with the data after that but **keeping only the Shopee Channel**, simulating an order mix concentrating on one marketplace. An alert is expected.

@@ -1,7 +1,7 @@
 """Pure training logic, no Kubeflow dependency: fetch features, split by time, train, evaluate.
 
 Each KFP step in `ml/training_pipeline.py` calls just one function here, so it is testable with pytest.
-Score is a RANKING signal (Q38), not a probability; baseline = the SKU's 90-day return rate.
+Score is a RANKING signal, not a probability: the model is not calibrated and is judged only by PR-AUC; baseline = the SKU's 90-day return rate.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def temporal_split(frame: pd.DataFrame, test_days: int) -> tuple[pd.DataFrame, p
 
 
 def baseline_scores(train: pd.DataFrame, test: pd.DataFrame) -> np.ndarray:
-    """Baseline Q38: the SKU's historical return rate; SKUs without history get the overall train rate."""
+    """Baseline: the SKU's historical return rate; SKUs without history get the overall train rate."""
     prior = float(train["label"].mean())
     return test["return_or_refund_rate_90d"].fillna(prior).to_numpy()
 

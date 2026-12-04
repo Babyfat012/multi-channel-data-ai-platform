@@ -14,7 +14,7 @@ from spark_jobs.lib.data_contracts.schema import required_json_paths, validate_r
 
 ROOT = Path(__file__).resolve().parents[4]
 REGISTRY = Registry(ROOT / "contracts")
-V1 = {sid: e for sid, e in REGISTRY.entries.items() if sid.startswith("sim-native-v1/")}
+CONTRACTS = {sid: e for sid, e in REGISTRY.entries.items() if sid.startswith("sim-native-v1/")}
 VALUES = {"string": "x", "integer": 1, "number": 1.5, "boolean": True}
 
 
@@ -41,22 +41,22 @@ def drop(doc, path):
 
 
 def test_six_shapes_registered_with_their_own_parsers():
-    """One contract per Silver parser; v1 parser names do not collide with v2's."""
-    assert sorted(V1) == [
+    """One contract per Silver parser."""
+    assert sorted(CONTRACTS) == [
         f"sim-native-v1/{n}"
         for n in ("amazon/1", "amazon/2", "shopee/1", "shopify/1", "tiktok_shop/1", "walmart/1")
     ]
     assert all(
         e["parser"].startswith("snapshots/") and e["parser"] in SUPPORTED_PARSERS
-        for e in V1.values()
+        for e in CONTRACTS.values()
     )
     assert REGISTRY.check_registry() == []
 
 
-@pytest.mark.parametrize("sid", sorted(V1))
+@pytest.mark.parametrize("sid", sorted(CONTRACTS))
 def test_every_required_field_is_enforced(sid):
     """The minimal document passes; removing ANY required key fails, so no requirement is decorative."""
-    schema = V1[sid]["schema"]
+    schema = CONTRACTS[sid]["schema"]
     doc = minimal(schema)
     assert validate_record(doc, schema) == []
     for path in required_json_paths(schema):
@@ -72,21 +72,21 @@ def test_every_required_field_is_enforced(sid):
 )
 def test_amazon_net_amount_inputs_are_required(sid, money_or_qty, line):
     """Silver's net = price − promotion: a missing promotion would make net NULL silently, so it is required."""
-    paths = required_json_paths(V1[sid]["schema"])
+    paths = required_json_paths(CONTRACTS[sid]["schema"])
     assert f"$.{line}[0].{'.'.join(money_or_qty)}" in paths
 
 
 def test_only_what_silver_needs_is_required():
     """Fields Silver never reads (seen in every sample row) stay optional: data may change them freely."""
-    amazon = required_json_paths(V1["sim-native-v1/amazon/1"]["schema"])
+    amazon = required_json_paths(CONTRACTS["sim-native-v1/amazon/1"]["schema"])
     assert "$.OrderItems[0].SellerSKU" in amazon and "$.IsBusinessOrder" not in amazon
-    shopee = required_json_paths(V1["sim-native-v1/shopee/1"]["schema"])
+    shopee = required_json_paths(CONTRACTS["sim-native-v1/shopee/1"]["schema"])
     assert not any("buyer_user_id" in p or "recipient_address" in p for p in shopee)
 
 
 def test_types_are_checked_for_required_and_optional_fields():
     """A string quantity breaks the contract; an optional field may be absent but not of the wrong type."""
-    schema = V1["sim-native-v1/shopee/1"]["schema"]
+    schema = CONTRACTS["sim-native-v1/shopee/1"]["schema"]
     doc = minimal(schema)
     bad = copy.deepcopy(doc)
     bad["response"]["order_list"][0]["item_list"][0]["model_quantity_purchased"] = "1"

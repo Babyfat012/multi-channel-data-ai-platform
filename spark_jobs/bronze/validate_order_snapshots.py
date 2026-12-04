@@ -18,10 +18,10 @@ from spark_jobs.lib.assertion_result import contract_schema_urn, emit
 from spark_jobs.lib.day_selection import pick_window_days
 from spark_jobs.lib.iceberg_session import build_spark
 from spark_jobs.lib.snapshot_contracts import (
+    channel_contracts,
     contract_aggregates,
     failure,
     type_errors,
-    v1_registry,
     with_contract,
 )
 
@@ -126,7 +126,7 @@ def validate(spark: SparkSession, channel: str, table: str, run_id: str, source_
         | (F.col("run_id") != run_id)
     )
     # Contract check (sim-native-v1) rides on the same scan: one agg over the same rows.
-    registry = v1_registry(channel=channel)
+    registry = channel_contracts(channel=channel)
     checked = with_contract(
         df, channel, "payload" if channel == "amazon" else "raw_payload", registry
     )

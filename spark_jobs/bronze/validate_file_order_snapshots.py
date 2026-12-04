@@ -15,10 +15,10 @@ from pyspark.sql import functions as F
 from spark_jobs.lib.assertion_result import contract_schema_urn, emit
 from spark_jobs.lib.iceberg_session import CATALOG, build_spark
 from spark_jobs.lib.snapshot_contracts import (
+    channel_contracts,
     contract_aggregates,
     failure,
     type_errors,
-    v1_registry,
     with_contract,
 )
 
@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
             | (F.col("run_id") != args.run_id)
         )
         # Contract check (sim-native-v1) rides on the same scan: one agg over the same rows.
-        registry = v1_registry(channel=args.channel)
+        registry = channel_contracts(channel=args.channel)
         checked = with_contract(bronze, args.channel, "payload", registry)
         counts = checked.agg(
             F.count("*").alias("rows"),

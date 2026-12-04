@@ -24,10 +24,10 @@ from pyspark.sql import functions as F  # noqa: E402
 from spark_jobs.lib.data_contracts.registry import Registry  # noqa: E402
 from spark_jobs.lib.snapshot_contracts import (  # noqa: E402
     PREFIX,
+    channel_contracts,
     contract_aggregates,
     failure,
     type_errors,
-    v1_registry,
     with_contract,
 )
 
@@ -57,7 +57,7 @@ def without(doc, *path):
 
 def check(spark, registry, channel, payloads, column="payload"):
     """(failing rows, examples, type errors) exactly as the validate jobs compute them."""
-    scoped = v1_registry(registry, channel)
+    scoped = channel_contracts(registry, channel)
     frame = spark.createDataFrame([(p,) for p in payloads], f"{column} string")
     checked = with_contract(frame, channel, column, scoped)
     row = checked.agg(F.count("*").alias("rows"), *contract_aggregates()).first()
@@ -138,7 +138,7 @@ def main() -> int:
             ],
             "raw_json string, contract_schema_id string",
         )
-        reasons = contract_reasons(frame, v1_registry(registry, "amazon")).select("reason")
+        reasons = contract_reasons(frame, channel_contracts(registry, "amazon")).select("reason")
         assert sorted(str(r["reason"]) for r in reasons.collect()) == [
             "None",
             "contract_violation",

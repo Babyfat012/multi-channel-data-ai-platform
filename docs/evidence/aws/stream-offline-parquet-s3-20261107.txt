@@ -1,4 +1,4 @@
-$ aws s3 ls s3://platform-665116832975-lakehouse/feature-store/sku_return_24h.parquet
+$ aws s3 ls s3://platform-<account-id>-lakehouse/feature-store/sku_return_24h.parquet
 2026-10-31 20:13:42    3.0 MiB sku_return_24h.parquet
 
 # Tổng: số dòng, số SKU, khoảng thời gian (UTC)

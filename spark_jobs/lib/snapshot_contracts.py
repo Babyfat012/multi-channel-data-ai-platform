@@ -32,8 +32,10 @@ SAMPLE_ROWS = 1000
 EXAMPLES = 5
 
 
-def v1_registry(registry: Registry | None = None, channel: str | None = None) -> SimpleNamespace:
-    """Only the v1 entries (optionally one Channel's): the Spark expression has one branch per entry."""
+def channel_contracts(
+    registry: Registry | None = None, channel: str | None = None
+) -> SimpleNamespace:
+    """Contract entries (optionally one Channel's): the Spark expression has one branch per entry."""
     registry = registry or Registry()
     scope = PREFIX + (f"{channel}/" if channel else "")
     return SimpleNamespace(

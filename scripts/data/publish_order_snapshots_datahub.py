@@ -22,8 +22,8 @@ LABELS = "lakehouse.gold.fact_return_labels_dp3"
 # The Walmart-only label table (old dp3_walmart_labels DAG) stays on DataHub as historical evidence;
 # the dp3_return_labels DAG now writes one label table for all five Channels.
 LABELS_LEGACY = "lakehouse.gold.fact_walmart_return_labels_dp3"
-# Flink (lakehouse-bronze-streams) writes the v2 table (with source_epoch); dp_nightly gates on it. The v1 table
-# stays on DataHub as historical evidence of the 2026-10-13 run; no job writes to it anymore.
+# Flink (lakehouse-bronze-streams) writes walmart_order_changes (with source_epoch); dp_nightly gates on it.
+# raw_walmart_cdc stays on DataHub as historical evidence of the 2026-10-13 run; no job writes to it anymore.
 CDC = "lakehouse.bronze.walmart_order_changes"
 CDC_LEGACY = "lakehouse.bronze.raw_walmart_cdc"
 # DP4: 30 days of five-Channel Gold on EC2 PostgreSQL (warehouse serving per-SKU lookups, indexed).

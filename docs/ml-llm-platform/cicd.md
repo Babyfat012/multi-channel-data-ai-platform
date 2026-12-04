@@ -15,7 +15,7 @@ Runtime environment:
 
 - Jenkins runs on EC2 `i-0d657089ba4a4ea7e` (private IP `10.42.0.151`). The web UI only listens on `127.0.0.1:8090` and is not exposed.
 - Jenkins gets the code from a git bundle (a packaged repo file), builds images and pushes them to ECR
-  `665116832975.dkr.ecr.ap-southeast-2.amazonaws.com/platform`.
+  `<account-id>.dkr.ecr.ap-southeast-2.amazonaws.com/platform`.
 - The Kubernetes deploy steps use context `platform-apps` (two `r6i.xlarge` nodes). RAG and stream features are deployed with Docker Compose on EC2.
 
 Each row in the table is one build. The "Stages" column lists the steps in the order they ran.
@@ -151,7 +151,7 @@ The **Eval agent** stage has been wired into the Feature API and coordinator pip
 ### No staging environment (decision)
 
 No separate test environment with an approval step before release: too costly for the EC2 machine and node group, so the
-system diagram draws Docker build → Deploy to EC2 (D6) / Deploy to EKS (D10) directly. Starting a deploy job by hand is the
+system diagram draws Docker build → Deploy to EC2 (D6) / Deploy to EKS directly. Starting a deploy job by hand is the
 approval; see [the diagram notes](../diagrams/README.md).
 
 ### Commit → tests (job `ci`)
@@ -202,8 +202,8 @@ once at the top of each Jenkinsfile (`DEPLOY_SH`, `CHECK_SH` / `VERIFY_SH`) and 
 
 ### return-risk model approval
 
-[`return-risk.Jenkinsfile`](../../infra/jenkins/return-risk.Jenkinsfile) is the diagram's D11 → D13: Show challenger → Approve →
-Promote → Deploy model, with [`scripts/ml/promote_return_risk.py`](../../scripts/ml/promote_return_risk.py).
+[`return-risk.Jenkinsfile`](../../infra/jenkins/return-risk.Jenkinsfile) is the diagram's D12 → D11 → D9: Show challenger → Approve (D12) →
+Promote (D11) → Deploy model (D9), with [`scripts/ml/promote_return_risk.py`](../../scripts/ml/promote_return_risk.py).
 
 - **Show challenger** prints the challenger's metrics next to the champion's (same test set) and warns when the champion it was
   scored against is no longer `production`.

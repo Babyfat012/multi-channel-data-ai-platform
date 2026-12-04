@@ -21,7 +21,7 @@ Pipeline A checks contracts on Bronze (diagram: nightly lakehouse, first step "C
 Checks: every row for registered shape + required paths (Spark expressions, arrays: first item);
 types and every array item with `validate_record` on the first 1,000 rows of each shape (a wrong type appearing only
 later is missed; Silver's cast would then give NULL). All 12,900 local sample rows (`out/channels-small`) pass; tests:
-[`test_snapshot_contracts_v1.py`](../../../tests/unit/spark_jobs/lib/test_snapshot_contracts_v1.py) (removing any
+[`test_snapshot_contracts.py`](../../../tests/unit/spark_jobs/lib/test_snapshot_contracts.py) (removing any
 required key must fail) and [`check_snapshot_contracts.py`](../../../tests/spark/check_snapshot_contracts.py) on a real
 local Spark 3.5.3. Not run on AWS yet.
 

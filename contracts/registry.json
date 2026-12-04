@@ -19,7 +19,7 @@
           "identity_path": "$.orderId"
         }
       ],
-      "comment": "Pipeline A (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks. The two Amazon shapes have separate Silver parsers (build_amazon_order_snapshots.split_by_form)."
+      "comment": "Pipeline A (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks. The two Amazon shapes have separate Silver parsers (build_amazon_order_snapshots.split_by_form). amazon/1 = Amazon Orders API v0, amazon/2 = Orders API 2026-01-01."
     },
     "sim-native-v1/walmart": {
       "compatibility": "BACKWARD",

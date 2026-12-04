@@ -3,7 +3,7 @@
   "environment": {
     "cloud": "AWS",
     "region": "ap-southeast-2",
-    "account": "665116832975",
+    "account": "<account-id>",
     "ec2": {
       "id": "i-0a0f2f61b2ae193a2",
       "type": "c6i.2xlarge",
@@ -18,7 +18,7 @@
   },
   "source": "Ghi từ output lệnh người vận hành chạy trên EC2 (journalctl/systemctl/aws s3 ls); ảnh gốc cùng thư mục.",
   "raw_s3": {
-    "uri": "s3://platform-665116832975-raw/order_snapshots/",
+    "uri": "s3://platform-<account-id>-raw/order_snapshots/",
     "generator": "configs/scale-100gb.yaml, seed 42",
     "objects": 17393,
     "bytes": 141774479087,
@@ -138,8 +138,8 @@
     "gold_walmart_rows": 15562675,
     "note": "Attempt 1 OOM (exit 137, CONSTRAINT_MEMCG) vì SPARK_WORKER_MEMORY 3g cho 2 executor 1536m/worker vượt mem_limit 3500m; hạ 2560m rồi chạy lại PASS. Dòng thiếu nhãn là Order Line chưa giao (không có delivered_at nên generator không sinh nhãn).",
     "source": {
-      "ground_truth": "s3a://platform-665116832975-raw/order_snapshots/ground-truth",
-      "keys": "s3a://platform-665116832975-raw/order_snapshots/ground-truth-bridge/walmart-keys.parquet"
+      "ground_truth": "s3a://platform-<account-id>-raw/order_snapshots/ground-truth",
+      "keys": "s3a://platform-<account-id>-raw/order_snapshots/ground-truth-bridge/walmart-keys.parquet"
     }
   },
   "known_issue": "Lần chạy tay ba Channel ghi nhầm vào lakehouse.bronze.raw__orders (systemd-run thay ${ch} thành rỗng); không dùng bảng đó. Ba Channel lấy từ DAG dp1_bronze.",
@@ -160,7 +160,7 @@
     "terraform_resources_added": 21
   },
   "ecr": {
-    "registry": "665116832975.dkr.ecr.ap-southeast-2.amazonaws.com/platform",
+    "registry": "<account-id>.dkr.ecr.ap-southeast-2.amazonaws.com/platform",
     "tag": "3315cae-b1",
     "images": {
       "platform-feast": "sha256:015b6876f7d4a1357010169922f989dd08082c468447a26c8ab5b18cc0e2079b",
@@ -219,9 +219,9 @@
     "dag_run": "manual__2026-10-29T00:30:43+00:00",
     "tasks_success": "4/4",
     "outputs": [
-      "s3://platform-665116832975-lakehouse/feature-store/sku_daily",
-      "s3://platform-665116832975-lakehouse/feature-store/training_lines",
-      "s3://platform-665116832975-lakehouse/feature-store/registry.db"
+      "s3://platform-<account-id>-lakehouse/feature-store/sku_daily",
+      "s3://platform-<account-id>-lakehouse/feature-store/training_lines",
+      "s3://platform-<account-id>-lakehouse/feature-store/registry.db"
     ],
     "online_store": "Redis EKS NodePort 10.42.0.121:30379",
     "credentials": "IAM role platform-data-platform-vm (không access key)",
@@ -244,7 +244,7 @@
       "run": "train-aws-3",
       "state": "SUCCEEDED",
       "duration": "0:10:42",
-      "image": "665116832975.dkr.ecr.ap-southeast-2.amazonaws.com/platform/platform-train:9d49807-m3b",
+      "image": "<account-id>.dkr.ecr.ap-southeast-2.amazonaws.com/platform/platform-train:9d49807-m3b",
       "training_rows": 359457,
       "sample_per_mille": 2,
       "failed_attempts": 4,
@@ -252,7 +252,7 @@
     },
     "mlflow": {
       "host": "EC2 10.42.0.12:5050",
-      "artifacts": "s3://platform-665116832975-lakehouse/mlflow",
+      "artifacts": "s3://platform-<account-id>-lakehouse/mlflow",
       "run": "mysterious-flea-253",
       "model": "return-risk",
       "version": 1,
@@ -267,7 +267,7 @@
     "kserve": {
       "version": "0.21.0",
       "mode": "RawDeployment",
-      "image": "665116832975.dkr.ecr.ap-southeast-2.amazonaws.com/platform/platform-return-risk:v1-9d49807-m4a-55e51c6b",
+      "image": "<account-id>.dkr.ecr.ap-southeast-2.amazonaws.com/platform/platform-return-risk:v1-9d49807-m4a-55e51c6b",
       "ready": true,
       "smoke": {
         "request": {

@@ -53,7 +53,7 @@ of proportion to this project, so the diagram no longer draws one. What stands i
 fails, puts back what ran before and stays red: Compose jobs redeploy the last good release; the agent jobs restore the Helm
 releases, agents and prompts (and the gateway allowlist of `stable`); `return-risk` moves `production` back to
 `previous_production` and deploys it; `feature-repo` applies the last good commit's definitions; `llm-serving` undoes the
-llama.cpp + EPP rollout when Deploy or Smoke fails. The model has its own approval (D11, Jenkins `return-risk`).
+llama.cpp + EPP rollout when Deploy or Smoke fails. The model has its own approval (D12 approve → D11 promote, Jenkins `return-risk`).
 
 Current limitations: the Model Agent's RAG eval is below threshold (3/5); the Coordinator gate only scores routing; stream features use replayed data; drift sees labeled lines only, so it lags the calendar by ~30 days, and the monitor has not run on EKS yet. A/B, sandbox and DataHub are enabled by phase. See the validation status page for per-item evidence.
 

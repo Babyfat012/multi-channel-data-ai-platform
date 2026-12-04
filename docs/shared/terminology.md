@@ -4,10 +4,10 @@ A Seller-side data platform that collects sales data from several external e-com
 
 The source model extends to partial lifecycle feeds, Listing history,
 a small inventory model and review queues. Inventory terms are defined in
-[GLOSSARY.md](../../GLOSSARY.md). Label v2, the pool topology and the
+[GLOSSARY.md](../../GLOSSARY.md). The Return Label, the pool topology and the
 three-group queue are settled. Current definitions follow the label contract (archived in git tag `v2-archive`)
-and the extension design; older code/proofs still follow the
-original contract until they are migrated with a new version.
+and the extension design; older proofs in `docs/evidence/` may still follow the
+original contract.
 
 ## Language
 
@@ -66,11 +66,11 @@ _Avoid_: Shipping type, logistics mode
 ### Prediction labels
 
 **Return Label**:
-The v2 label of an Order Line: positive if there is an accepted Return request or a successful product Refund within 30 days of delivery of the related portion. Official positives/negatives both wait for delivery/cancellation to settle, for maturity and for coverage; undelivered lines have no label, and missing data is unknown.
+The label of an Order Line: positive if there is an accepted Return request or a successful product Refund within 30 days of delivery of the related portion. Official positives/negatives both wait for delivery/cancellation to settle, for maturity and for coverage; undelivered lines have no label, and missing data is unknown.
 _Avoid_: Churn, target
 
 **Delivered At**:
-The time a portion of goods was actually delivered to the buyer; an Order Line delivered in several shipments has several such timestamps. Label v2 evaluates a window per delivered portion, while the line cohort uses the last delivery date of the delivered portion once the remaining quantity is delivered/cancelled; source coverage must be published explicitly.
+The time a portion of goods was actually delivered to the buyer; an Order Line delivered in several shipments has several such timestamps. The Return Label evaluates a window per delivered portion, while the line cohort uses the last delivery date of the delivered portion once the remaining quantity is delivered/cancelled; source coverage must be published explicitly.
 _Avoid_: Delivery date, arrival date
 
 **SKU Defect Propensity**:

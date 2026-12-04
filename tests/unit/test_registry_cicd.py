@@ -237,7 +237,7 @@ def test_push_logs_into_ecr_only_for_ecr_registries(tmp_path):
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "TOOL_LOG": str(log),
         "TAG": "abc123",
-        "REGISTRY": "665116832975.dkr.ecr.ap-southeast-2.amazonaws.com/platform",
+        "REGISTRY": "123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/platform",
     }
     run_module(
         "shared.push_images",
@@ -249,11 +249,11 @@ def test_push_logs_into_ecr_only_for_ecr_registries(tmp_path):
     calls = log.read_text().splitlines()
     assert calls[:2] == [
         "aws ecr get-login-password --region ap-southeast-2",
-        "docker login --username AWS --password-stdin 665116832975.dkr.ecr.ap-southeast-2.amazonaws.com",
+        "docker login --username AWS --password-stdin 123456789012.dkr.ecr.ap-southeast-2.amazonaws.com",
     ]
     assert (
         calls[-1]
-        == "docker push 665116832975.dkr.ecr.ap-southeast-2.amazonaws.com/platform/platform-feast:abc123"
+        == "docker push 123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/platform/platform-feast:abc123"
     )
     log.unlink()
     env["REGISTRY"] = "localhost:5001"

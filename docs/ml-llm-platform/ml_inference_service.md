@@ -48,7 +48,7 @@ a screenshot of a successful test call.
 
 Returns `{"predictions": [{"seller_sku", "score", "abstain", "reason", "model_version"}]}`.
 
-- `score` is a **ranking** signal, not a probability (Q38).
+- `score` is a **ranking** signal, not a probability: the model is not calibrated and is judged only by PR-AUC.
 - The caller only sends order attributes. The predictor **reads** the SKU features from Feast online (Redis) itself, so the feature
   list is declared in one place only.
 - `abstain` means the model declines to make a claim. A SKU with 0 labeled lines in 90 days returns

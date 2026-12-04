@@ -25,10 +25,10 @@ from spark_jobs.lib.assertion_result import contract_schema_urn, emit
 from spark_jobs.lib.cdc_offsets import capture_kafka_boundary
 from spark_jobs.lib.iceberg_session import CATALOG, build_spark
 from spark_jobs.lib.snapshot_contracts import (
+    channel_contracts,
     contract_aggregates,
     failure,
     type_errors,
-    v1_registry,
     with_contract,
 )
 from spark_jobs.lib.walmart_changes import current_rows, net_rows, problems
@@ -85,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
             "Change events of the current Kafka incarnation net to a non-empty table; no row removed more "
             "often than added; every row has its columns and a payload whose purchaseOrderId matches",
         )
-        registry = v1_registry(channel="walmart")
+        registry = channel_contracts(channel="walmart")
         checked = with_contract(current_rows(net), "walmart", "raw_payload", registry)
         result = checked.agg(*contract_aggregates()).first()
         contract_rows = int(result["contract_rows"] or 0)

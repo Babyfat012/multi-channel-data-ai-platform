@@ -2,7 +2,7 @@
 
 ## Feature API: Deployment, từng pod, cấu hình probe
 NAME                          READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                                                                                                                     SELECTOR
-deployment.apps/feature-api   2/2     2            2           4d23h   api          665116832975.dkr.ecr.ap-southeast-2.amazonaws.com/platform/platform-feature-api:ce668d5bb304e2f95c28a4f8bc48358eac177d41   app=feature-api
+deployment.apps/feature-api   2/2     2            2           4d23h   api          <account-id>.dkr.ecr.ap-southeast-2.amazonaws.com/platform/platform-feature-api:ce668d5bb304e2f95c28a4f8bc48358eac177d41   app=feature-api
 
 NAME                               READY   STATUS    RESTARTS   AGE     IP            NODE                                             NOMINATED NODE   READINESS GATES
 pod/feature-api-57db4d9cff-fmz57   1/1     Running   0          3d14h   10.42.0.187   ip-10-42-0-95.ap-southeast-2.compute.internal    <none>           <none>

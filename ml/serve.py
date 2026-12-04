@@ -4,8 +4,8 @@ Callers (MCP server, or clients through the ingress `/predict`) send only the or
 validates them, joins SKU features from Redis and scores. This is the trust boundary for prediction input.
 Daily features are read with `feature_store.publication.daily_status`, the same rule as the Feature API:
 - missing or incomplete (count, positive, rate) ⇒ no scoring, score=null, reason=feature_data_unavailable;
-- 0 labeled lines ⇒ abstain, reason=no_history; fewer than MIN_HISTORY ⇒ abstain, reason=too_few_samples
-  (Q38). Both still include the score for reference.
+- 0 labeled lines ⇒ abstain, reason=no_history; fewer than MIN_HISTORY ⇒ abstain, reason=too_few_samples.
+  Both still include the score for reference.
 """
 
 import os

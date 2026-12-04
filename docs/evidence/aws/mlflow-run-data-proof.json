@@ -17,7 +17,7 @@
   },
   "tags": {
     "data.dataset_version": "order_snapshots",
-    "data.entity_path": "s3://platform-665116832975-lakehouse/feature-store/training_lines",
+    "data.entity_path": "s3://platform-<account-id>-lakehouse/feature-store/training_lines",
     "data.generation_id": "manual__2026-10-28T16:18:15.667507+00:00",
     "data.test_sha256": "963a7b8bfd52fa50ac15aa1b95b772a06cfb2204a419fad1870d6512ff67b280",
     "data.train_sha256": "eb155450ca577fca53e9a6a86c21e284763f4dbc9c68b458e13b4af7922c6f27"

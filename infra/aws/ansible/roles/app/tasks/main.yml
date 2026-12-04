@@ -119,7 +119,7 @@
   register: fernet_setup
   changed_when: "'created' in fernet_setup.stdout"
   no_log: true
-- name: Start exactly the Data Platform v2 services and wait for healthchecks
+- name: Start exactly the Data Platform services and wait for healthchecks
   ansible.builtin.command: >-
     docker compose --profile catalog --profile spark --profile airflow up -d --wait --wait-timeout 300
     postgres lakekeeper spark-master spark-worker-1 spark-worker-2 airflow node-exporter postgres-exporter

@@ -44,13 +44,13 @@ _Avoid_: Treating Return as a synonym for refund
 Only Refunds of the product component (`component = product`) affect the label; shipping/tax/fee/goodwill do not.
 _Avoid_: Assuming every Refund involves goods being shipped back
 
-**Three post-sale cases** (`positive_kind` of label v2):
+**Three post-sale cases** (`positive_kind` of the Return Label):
 `return_and_refund` (goods back + money back), `refund_only` (money back, buyer keeps goods), `return_only` (goods back,
 no money back). Return and Refund are **two independent events**; "together" means the same Order Line and both within
 the 30-day window, without requiring a `return_id` join (not every Channel sends that link).
 
 **Historical Return-or-Refund rate** (`return_or_refund_rate_90d`; formerly `return_rate_90d`):
-Share of Order Lines with a positive v2 label among those whose delivery/cancellation is settled, with every
+Share of Order Lines with a positive Return Label among those whose delivery/cancellation is settled, with every
 delivered portion mature and full coverage at the cutoff. Always reported with numerator/denominator, the cohort
 (by last delivery of the delivered portion) and the label version. It counts refund-only, so it is **not** the rate of
 goods physically shipped back; filter by `positive_kind` to separate them.
@@ -113,3 +113,17 @@ A per-Storefront list of SKUs the Seller should look at, with reason, coverage
 and drill-down evidence. The three groups (return risk, inventory/Listing
 availability and sales swings) have their own priority order and never take sales actions automatically.
 _Avoid_: Order cancellation list, products recommended to buyers, loss probability
+
+## Pipeline names (DP1–DP4)
+
+`DPn` is the Airflow DAG step that builds a table; a table name ending in `_dpN` was built by step N
+(`fact_order_lines_30d_dp2` is DP4's copy of DP2's fact). The data diagram does not print `DPn`; it names the boxes below.
+`dp_nightly` runs the chain every night ("Build the order lakehouse · Airflow + Spark · every night").
+
+| Step | DAG | Diagram boxes (`architecture-data`) |
+|---|---|---|
+| DP1 | `dp1_bronze` | Check contracts → Load Bronze (B6), four file Channels |
+| DP1 Walmart | `dp1_walmart_cdc` | Walmart CDC: Check every change is in Bronze → Apply changes → current orders (S6) |
+| DP2 | `dp2_silver` | Silver: parse per schema version → explode + normalize → dedup (B7); Gold: unify 5 channels → Check Gold (B8) |
+| DP3 | `dp3_features`, `dp3_return_labels` | Offline features at order time and the return label set, both read from the Gold fact |
+| DP4 | `dp4_warehouse` | Export to warehouse (B10) |

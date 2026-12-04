@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Print offline store evidence for the stream feature sku_return_24h (reads S3 directly, no cluster needed).
-# Usage: AWS_PROFILE=platform scripts/evidence/offline_store_proof.sh
-# By default reads the part directory of the offline PyFlink job; URI=…/sku_return_24h.parquet reads the file from the SQL + pusher version (31/10).
+# Usage: AWS_PROFILE=platform URI=s3://platform-<account-id>-lakehouse/feature-store/sku_return_24h/ scripts/evidence/offline_store_proof.sh
+# URI = the part directory of the offline PyFlink job; URI=…/sku_return_24h.parquet reads the file from the SQL + pusher version (31/10).
 set -euo pipefail
-URI=${URI:-s3://platform-665116832975-lakehouse/feature-store/sku_return_24h/}
+URI=${URI:?set URI, e.g. s3://platform-<account-id>-lakehouse/feature-store/sku_return_24h/}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 

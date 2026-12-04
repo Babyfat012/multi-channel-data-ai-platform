@@ -61,7 +61,7 @@ Full result: [mlflow-run-data-proof.json](../evidence/aws/mlflow-run-data-proof.
 | test | `data/test/test_set` | 1,662,111 bytes | `963a7b8b…ff67b280`, **match** |
 
 Values recorded in the run:
-- Tags: `data.dataset_version = order_snapshots`, `data.entity_path = s3://platform-665116832975-lakehouse/feature-store/training_lines`,
+- Tags: `data.dataset_version = order_snapshots`, `data.entity_path = s3://platform-<account-id>-lakehouse/feature-store/training_lines`,
   `data.generation_id = manual__2026-10-28T16:18:15.667507+00:00`, plus `data.train_sha256` and `data.test_sha256`.
 - Parameters: `algo = lightgbm`, `seed = 7`.
 - Metrics: `test_rows = 16411`, `pr_auc_model = 0.2520` vs `pr_auc_baseline = 0.2472`, `lift_model = 2.247`, `beats_baseline = 1`.

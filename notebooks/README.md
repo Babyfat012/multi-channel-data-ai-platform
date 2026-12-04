@@ -20,7 +20,7 @@ uv run --no-project --with jupyter --with matplotlib --with pandas --with pyarro
 Notebook 05 needs the MLflow run's train set (32 MB, not committed; its SHA-256 is checked against the run's tag):
 
 ```bash
-aws s3 cp s3://platform-665116832975-lakehouse/mlflow/1/adba2b9f197e4e60a141acaf19682a61/artifacts/data/train/train_set notebooks/data/train_set.parquet
+aws s3 cp s3://platform-<account-id>-lakehouse/mlflow/1/adba2b9f197e4e60a141acaf19682a61/artifacts/data/train/train_set notebooks/data/train_set.parquet
 uv run --no-project --with jupyter --with matplotlib --with pandas --with pyarrow --with numpy --with lightgbm --with scikit-learn \
   jupyter nbconvert --to notebook --execute --inplace notebooks/05_retrain_and_bootstrap.ipynb
 ```
