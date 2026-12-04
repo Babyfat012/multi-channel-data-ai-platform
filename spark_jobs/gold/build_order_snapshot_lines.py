@@ -15,6 +15,7 @@ from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
 from spark_jobs.lib.iceberg_session import CATALOG, build_spark
+from spark_jobs.lib.order_version_key import amazon_order_version_key
 
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 MONEY = "decimal(14,2)"
@@ -142,6 +143,13 @@ def main(argv: list[str] | None = None) -> int:
         )
         fact = (
             all_lines.withColumn("order_line_key", F.sha2(F.to_json(identity), 256))
+            .withColumn(
+                "amazon_order_version_key",
+                F.when(
+                    F.col("channel") == "amazon",
+                    amazon_order_version_key(F.col("channel_order_id"), F.col("last_updated_time")),
+                ).otherwise(null("string")),
+            )
             .withColumn("gold_created_at", F.current_timestamp())
             .withColumn("run_id", F.lit(run_id))
         )

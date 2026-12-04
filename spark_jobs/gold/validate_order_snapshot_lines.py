@@ -82,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
                 | ((F.col("channel") == "walmart") & F.col("channel_secondary_order_id").isNull())
                 | F.col("run_id").isNull()
                 | (F.col("run_id") != args.run_id)
+                | ((F.col("channel") == "amazon") & F.col("amazon_order_version_key").isNull())
+                | ((F.col("channel") != "amazon") & F.col("amazon_order_version_key").isNotNull())
                 | (
                     (F.col("channel") != "walmart")
                     & (

@@ -2,11 +2,11 @@
 
 This page covers how Airflow orchestrates the ingest and validate steps of the lakehouse DAGs:
 - **DP1**: sources to Bronze.
-- **DP2**: Bronze to Silver, then Gold.
+- **DP2**: Bronze to Silver, then Gold and SCD2.
 - **DP4**: Gold to the PostgreSQL warehouse.
-- **DP3**: Gold to the return label set.
+- **DP3**: Gold to offline features, and Gold to the return label set.
 
-Code / configuration: [DP1](../../dags/dp1_bronze.py), [DP2](../../dags/dp2_silver.py), [DP4](../../dags/dp4_warehouse.py), [DP3](../../dags/dp3_return_labels.py).
+Code / configuration: [DP1](../../dags/dp1_bronze.py), [DP2](../../dags/dp2_silver.py), [DP3 features](../../dags/dp3_features.py), [DP4](../../dags/dp4_warehouse.py), [DP3 labels](../../dags/dp3_return_labels.py).
 
 The results below come from runs on AWS. They prove that those runs happened; they do not mean the services are still running.
 
@@ -14,7 +14,7 @@ The results below come from runs on AWS. They prove that those runs happened; th
 
 | Diagram | DAG | Trigger |
 |---|---|---|
-| Build the order lakehouse · every night (first step "Check contracts": dp1 validate tasks, [sim-native-v1](reference/data_contracts.md#bronze-contracts-dp1--dp2-sim-native-v1)) | [`dp_nightly`](../../dags/dp_nightly.py) → `dp1_bronze` → `dp2_silver` → `dp4_warehouse` → `dp3_return_labels` | 01:00 Vietnam time (18:00 UTC), **paused on creation** |
+| Build the order lakehouse · every night (first step "Check contracts": dp1 validate tasks, [sim-native-v1](reference/data_contracts.md#bronze-contracts-dp1--dp2-sim-native-v1)) | [`dp_nightly`](../../dags/dp_nightly.py) → `dp1_bronze` → `dp2_silver` → `dp3_features` → `dp4_warehouse` → `dp3_return_labels` | 01:00 Vietnam time (18:00 UTC), **paused on creation** |
 | Walmart CDC · nightly, beside the build | [`dp1_walmart_cdc`](../../dags/dp1_walmart_cdc.py): check every change is in Bronze → apply to `bronze.walmart_orders` ([CDC](reference/cdc.md)) | triggered first by `dp_nightly`, with no edge to its chain |
 | Stream to Bronze · always on | not an Airflow DAG: Flink job `lakehouse-bronze-streams` ([`bronze_streams.sql`](../../flink_jobs/lakehouse/bronze_streams.sql)) writes Amazon/TikTok status events and every Walmart change event into Bronze; `dp1_walmart_cdc` checks the events are complete and applies them to `bronze.walmart_orders` ([CDC](reference/cdc.md)) | continuous, checkpoint every minute |
 | Refresh ML features · after each new Gold | [`ml_feature_materialize`](../../dags/ml_feature_materialize.py) | Dataset `GOLD_LABELS` ([`platform_datasets.py`](../../dags/platform_datasets.py)), emitted by every successful `dp3_return_labels` run, nightly or by hand |
@@ -26,8 +26,8 @@ The results below come from runs on AWS. They prove that those runs happened; th
   last complete version (an Iceberg write is atomic), Silver builds from it, and the run is still marked failed so
   someone looks: one late source does not stop the other four Channels. `max_active_tasks=1` and a higher
   `priority_weight` keep it first and alone, so two Spark drivers never share the Airflow container's RAM. The children keep `schedule=None`, so each still runs by hand on its own.
-- `dp3_return_labels` is last: the ML refresh it starts would otherwise run next to `dp4`, and every
-  Spark driver shares the Airflow container's RAM. `dp4` reads only the Gold fact.
+- `dp3_return_labels` is last: the ML refresh it starts would otherwise run next to `dp3_features` / `dp4`, and every
+  Spark driver shares the Airflow container's RAM. `dp3_features` and `dp4` read only the Gold fact.
 - Why paused: each run still reads the fixed window from Variables (`platform_dp1_amazon_window_*`, `platform_ml_cutoff`),
   so a nightly run reprocesses the same data. Making each run a new simulated day (`data_interval`) is not built.
 - `is_paused_upon_creation` only applies to a DAG Airflow has never seen. `ml_feature_materialize` already
@@ -60,7 +60,7 @@ of the AWS runs below (the real screenshots are in the "Evidence on AWS" part).
 | Variable `platform_spark_packages` | Selects the Spark packages to load; Compose AWS provides the value through `AIRFLOW_VAR_PLATFORM_SPARK_PACKAGES` |
 | Variables `platform_dp1_amazon_source`, `platform_dp1_extra_source_root` | Point to the exports on S3; [Compose AWS](../../docker-compose.aws.yml) sets `s3a://${RAW_BUCKET}/order_snapshots/source-exports/channel=amazon/dataset=orders` and `s3a://${RAW_BUCKET}/order_snapshots/source-exports` respectively |
 | Variables `platform_dp1_amazon_window_days`, `platform_dp1_amazon_window_start` | Control Amazon's date window; Compose AWS sets `window_days=0` to read the full range, instead of the 10-day trial window of the default setup script |
-| Table-name Variables `platform_dp1_*_table`, `platform_dp2_*_table`, `platform_gold_fact_table` | Define the Bronze, Silver and Gold fact tables; DP2 writes the Gold fact, DP4 and DP3 labels read it |
+| Table-name Variables `platform_dp1_*_table`, `platform_dp2_*_table`, `platform_gold_fact_table`, `platform_dp3_feature_table` | Define the Bronze, Silver, Gold fact, SCD2 and feature tables; DP2 writes the Gold fact, DP3 and DP4 read it |
 | Variables `platform_warehouse_name`, `platform_lakekeeper_catalog_uri` | Read by the operator at execution time and passed as `WAREHOUSE_NAME` and `LAKEKEEPER_CATALOG_URI` so Spark can reach the Iceberg catalog |
 
 On AWS `PLATFORM_STORAGE=s3` is set, so the operator ignores the Connection `platform_minio` and the Variable
@@ -121,7 +121,7 @@ The Spark tasks run one after another, not in parallel, to limit how much RAM is
 
 ![validate_amazon log: source and Bronze both 108,248,563, errors 0, DP1 Validate passed](../evidence/aws/dp1-validate-amazon-log-20261027.png)
 
-### DP2: Bronze → Silver → Gold
+### DP2: Bronze → Silver → Gold and SCD2
 
 **Result:** run `manual__2026-10-27T16:05:58+00:00` succeeded with all 14/14 tasks, after rerunning the Walmart validator once.
 Gold has exactly as many Order Lines as Silver, and the checks found no errors.
@@ -136,12 +136,13 @@ The [dp2_silver DAG](../../dags/dp2_silver.py) has the following components:
 | `validate_amazon_silver`, `validate_walmart_silver` | [Check every distinct Bronze Order reaches Silver, required columns, keys and run_id](../../spark_jobs/silver/validate_order_snapshots.py) |
 | `validate_tiktok_shop_silver`, `validate_shopify_silver`, `validate_shopee_silver` | [Check Silver for each small Channel](../../spark_jobs/silver/validate_file_order_snapshots.py) |
 | `build_gold_order_lines` | [Merges the five Silver tables into a shared fact](../../spark_jobs/gold/build_order_snapshot_lines.py) |
+| `build_amazon_order_dim` | [Builds SCD2 versions from the Amazon Bronze snapshots](../../spark_jobs/gold/build_amazon_order_status_scd2.py) |
+| `validate_amazon_order_dim` | [Checks that each Order has only one current version, valid validity intervals, and that keys from the fact point correctly to the dim](../../spark_jobs/gold/validate_amazon_order_status_scd2.py) |
 | `validate_gold_order_lines` | [Compares Gold with Silver per Channel, checks errors and duplicate keys](../../spark_jobs/gold/validate_order_snapshot_lines.py) |
 
 Numbers from the run:
 - Gold and Silver both have 227,200,303 Order Lines. No invalid rows, no duplicate keys.
-- Amazon SCD2 had 106,109,637 current versions and 1,062,966 historical versions; all checks found no errors. Its two tasks
-  were removed in the Phase 1 review (2026-12), so DP2 now has 12 tasks.
+- Amazon SCD2 has 106,109,637 current versions and 1,062,966 historical versions. All checks found no errors.
 
 The Gantt still shows one red bar for `validate_walmart_silver`. According to the receipt, the machine's root disk was full at that time;
 after cleaning up the disk, the task was Cleared and rerun, and it PASSED.
@@ -156,13 +157,11 @@ after cleaning up the disk, the task was Cleared and rerun, and it PASSED.
 
 ### DP3: Gold → offline features
 
-> **History.** `dp3_features` and its table `feat_order_line_return_dp3` were removed in the Phase 1 review (2026-12): no job read the table; ML builds its features from the Gold fact and labels. This section records the earlier run.
-
 **Result:** run `manual__2026-10-28T00:05:21.167441+00:00` succeeded with all 2/2 tasks. The feature table has exactly 227,200,303 rows, the same as Gold, and every error counter is 0.
 
-The two tasks in the dp3_features DAG:
-- `build_return_features` calls the build job. The job only takes attributes known at the time the Order was placed.
-- `validate_return_features` calls the validator. The validator compares the key set with Gold, checks for missing or extra rows and duplicate keys, and checks `event_timestamp = created_at`.
+The two tasks in the [dp3_features DAG](../../dags/dp3_features.py):
+- `build_return_features` calls the [build job](../../spark_jobs/gold/build_order_snapshot_return_features.py). The job only takes attributes known at the time the Order was placed.
+- `validate_return_features` calls the [validator](../../spark_jobs/gold/validate_order_snapshot_return_features.py). The validator compares the key set with Gold, checks for missing or extra rows and duplicate keys, and checks `event_timestamp = created_at`.
 
 The Gantt shows the validate step took 01:03:55, longer than the build step, because it compares row by row.
 This check is not yet a full proof of the PIT join (point-in-time join: joining features exactly as of a timestamp).
@@ -441,8 +440,6 @@ Order Lines in 86.6 seconds. The two Amazon tasks that had already succeeded wer
 
 ## DP2 after adding Amazon SCD2 (2026-10-14)
 
-> **History.** The Amazon SCD2 dim (`dim_amazon_order_dp2`, its two DP2 tasks and the fact column `amazon_order_version_key`) was removed in the Phase 1 review (2026-12): nothing read it. This section records the earlier run.
-
 The same 2026-10-14 run was continued after adding
 `build_amazon_order_dim → validate_amazon_order_dim` between Gold Build and Gold
 Validate. The final result is **14/14 tasks success** at 04:50:03 UTC. The dimension
@@ -460,8 +457,6 @@ Silver tasks that had already succeeded were not reloaded.
 ![Airflow Grid of DP2 with 14 tasks including SCD2](../images/airflow/dp2_silver-grid-scd2-five-channels.png)
 
 ## DP3 offline features (2026-10-14 · 10,194,358 rows)
-
-> **History.** `dp3_features` and its table `feat_order_line_return_dp3` were removed in the Phase 1 review (2026-12): no job read the table; ML builds its features from the Gold fact and labels. This section records the earlier run.
 
 The 2026-10-14 run completed **2/2 tasks** at 04:13:31
 UTC. `build_return_features` produces 10,194,358 rows from Gold;

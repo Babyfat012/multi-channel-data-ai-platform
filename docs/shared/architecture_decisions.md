@@ -28,8 +28,8 @@ serving. The index DDL, EXPLAIN and the same-SKU comparison are in
 
 ## Orchestration and governance
 
-Airflow's `dp_nightly` runs DP1 sources → Bronze, DP2 Bronze → Silver/Gold, DP4 Gold → warehouse and
-DP3 return labels, with Validate after each stage; Walmart CDC runs beside the chain. Connections/Variables
+Airflow's `dp_nightly` runs DP1 sources → Bronze, DP2 Bronze → Silver/Gold/SCD2, DP3 offline features,
+DP4 Gold → warehouse and DP3 return labels, with Validate after each stage; Walmart CDC runs beside the chain. Connections/Variables
 are stored in Airflow to be shared across DAGs. Lakehouse jobs write the table and then Validate (Iceberg
 keeps the previous snapshot for rollback); only the warehouse export uses write-audit-publish.
 

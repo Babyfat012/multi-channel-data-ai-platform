@@ -1,9 +1,8 @@
 # Schema Design on AWS
 
-This page covers the data zones, the Gold fact and label tables and naming conventions. The Amazon SCD2 dim and
-the DP3 feature table were removed in the Phase 1 review (2026-12); their sections below are kept as history.
+This page covers the data zones, SCD2, the feature table, dim–fact relationships and naming conventions.
 
-Code / configuration: [fact](../../spark_jobs/gold/build_order_snapshot_lines.py), [labels](../../spark_jobs/gold/build_order_snapshot_return_labels.py).
+Code / configuration: [SCD2](../../spark_jobs/gold/build_amazon_order_status_scd2.py), [fact](../../spark_jobs/gold/build_order_snapshot_lines.py), [labels](../../spark_jobs/gold/build_order_snapshot_return_labels.py).
 
 The results below come from runs on AWS. They prove that those runs happened; they do not mean the services are still running.
 
@@ -21,13 +20,14 @@ A table's name tells its role:
 | `raw_` | raw payload from the source |
 | `stg_` | normalized and deduplicated data |
 | `fact_` | Order Lines or Return labels |
-| `dim_` | the SCD2 versions of an entity (none since 2026-12) |
-| `feat_` | features at the time the Order was placed (none since 2026-12) |
+| `dim_` | the SCD2 versions of an entity |
+| `feat_` | features at the time the Order was placed |
 
 SCD2 (Slowly Changing Dimension type 2) is a way of storing history: every time the status changes, a new version row is added with its own validity interval, instead of overwriting.
 
 On AWS, the label table for all five Channels is `gold.fact_return_labels_dp3`. It differs from the Walmart-only bridge table in the local diagram in the reference section below.
-Code that builds the relationships: [fact](../../spark_jobs/gold/build_order_snapshot_lines.py),
+Code that builds the relationships: [SCD2](../../spark_jobs/gold/build_amazon_order_status_scd2.py),
+[fact](../../spark_jobs/gold/build_order_snapshot_lines.py), [feature](../../spark_jobs/gold/build_order_snapshot_return_features.py),
 [labels](../../spark_jobs/gold/build_order_snapshot_return_labels.py).
 
 The actual table list on AWS, read through Trino on EC2. Catalog `lakehouse` holds the Iceberg tables on S3, managed through Lakekeeper (an Iceberg catalog service):
@@ -41,17 +41,15 @@ The actual table list on AWS, read through Trino on EC2. Catalog `lakehouse` hol
   - `raw__orders` is a leftover broken table (gap #10, not deleted yet).
 - **Silver** `stg_<channel>_order_lines_dp2`: each row is one Order Line, with a normalized schema and duplicates removed.
 - **Gold**:
-  - `dim_amazon_order_dp2`: SCD2 of the Amazon order status (removed 2026-12; still in the screenshot).
+  - `dim_amazon_order_dp2`: SCD2 of the Amazon order status.
   - `fact_order_lines_dp2`: Order Lines of all five Channels.
   - `fact_return_labels_dp3` and `fact_walmart_return_labels_dp3`: Return labels.
-  - `feat_order_line_return_dp3`: features (removed 2026-12; still in the screenshot).
+  - `feat_order_line_return_dp3`: features.
 - Schema `runtime_smoke` holds a test table created by Ansible when checking whether Lakekeeper can write. It is not part of the pipeline.
 
 ![Trino AWS DESCRIBE: dim_amazon_order_dp2 has valid_from_ts, valid_to_ts, is_current, order_version_key; feat_order_line_return_dp3 has event_timestamp, created](../evidence/aws/trino-gold-scd2-feat-columns-20261031.png)
 
 ### Dim–fact relationship ERD (Gold)
-
-> **History.** The Amazon SCD2 dim (`dim_amazon_order_dp2`, its two DP2 tasks and the fact column `amazon_order_version_key`) and the DP3 feature table (`feat_order_line_return_dp3`) were removed in the Phase 1 review (2026-12): nothing read them. This section records the earlier design and run.
 
 The zone screenshot above only lists tables; the relationships between dim and fact tables are drawn separately here.
 Iceberg has no enforced foreign keys like PostgreSQL, so when DBeaver connects to Trino it only shows unconnected tables.
@@ -112,7 +110,7 @@ Save the screenshot at `docs/images/schema/dbeaver-erd-dim-fact-aws-YYYYMMDD.png
 note that the connecting line is a logical relationship declared in DBeaver. The evidence is only considered complete once that screenshot exists.
 Local screenshots in the reference section below keep their local label.
 
-**Main columns of SCD2 and features (history, removed 2026-12):**
+**Main columns of SCD2 and features:**
 - SCD2: each status version of an `order_id` has `valid_from_ts` (start of validity), `valid_to_ts` (end of validity) and `is_current` (whether it is the current version).
   The version key `order_version_key` is the key the fact table joins on (for the dim–fact relationship see the [ERD above](#dimfact-relationship-erd-gold)).
 - Features: `event_timestamp` is the time the Order was placed, used as the point-in-time anchor (only information known at that time is used).
@@ -190,8 +188,6 @@ Diagram between `fact_order_lines_dp2` and `dim_amazon_order_dp2`.
 
 ## Fact and SCD2 relationship
 
-> **History.** The Amazon SCD2 dim (`dim_amazon_order_dp2`, its two DP2 tasks and the fact column `amazon_order_version_key`) and the DP3 feature table (`feat_order_line_return_dp3`) were removed in the Phase 1 review (2026-12): nothing read them. This section records the earlier design and run.
-
 Trino `DESCRIBE` confirms the fact has `amazon_order_version_key` of type `varchar`,
 and the dimension has `spark_jobs.lib.order_version_key` of type `varchar` along with `valid_from_ts`,
 `valid_to_ts`, `is_current`. The SCD2 job builds the key from the pair `(order_id,
@@ -212,9 +208,9 @@ with `DESCRIBE` after the DP3 run.
 |---|---|---|
 | Bronze, keeps the original and provenance | `raw_` | `raw_amazon_orders_dp1` |
 | Silver, normalized and deduplicated | `stg_` | `stg_amazon_order_lines_dp2` |
-| Gold, dimension versions | `dim_` | `dim_amazon_order_dp2` (removed 2026-12) |
+| Gold, dimension versions | `dim_` | `dim_amazon_order_dp2` |
 | Gold, events or labels | `fact_` | `fact_order_lines_dp2`, `fact_walmart_return_labels_dp3` |
-| Gold, offline features | `feat_` | `feat_order_line_return_dp3` (removed 2026-12) |
+| Gold, offline features | `feat_` | `feat_order_line_return_dp3` |
 
 `obt_` is reserved for single-purpose flat tables; there is no such table yet
 in the recorded runs. The suffixes `_dp1`, `_dp2`, `_dp3` distinguish Airflow evidence

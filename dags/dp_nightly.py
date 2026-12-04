@@ -9,8 +9,8 @@ it, and the run still fails (leaf task) so someone looks. max_active_tasks=1 + p
 alone, so no two Spark drivers share the Airflow container's RAM.
 
 Order: dp3_return_labels runs LAST. Its success emits GOLD_LABELS, which starts ml_feature_materialize; earlier in
-the chain, that heavy refresh would run next to dp4 and every Spark driver shares the Airflow container's RAM.
-dp4 reads only the Gold fact, so it does not need the new labels.
+the chain, that heavy refresh would run next to dp3_features / dp4 and every Spark driver shares the Airflow
+container's RAM. dp3_features and dp4 read only the Gold fact, so they do not need the new labels.
 
 Paused on creation: every run still processes the fixed window set by Variables (window start, cutoff), not
 "the new day", so enable it deliberately. Runs at 01:00 Vietnam time; catchup=False, so nights when the EC2 machine
@@ -21,11 +21,11 @@ import pendulum
 from airflow import DAG
 from airflow.operators.trigger_dagrun import TriggerDagRunOperator
 
-CHAIN = ["dp1_bronze", "dp2_silver", "dp4_warehouse", "dp3_return_labels"]
+CHAIN = ["dp1_bronze", "dp2_silver", "dp3_features", "dp4_warehouse", "dp3_return_labels"]
 
 with DAG(
     dag_id="dp_nightly",
-    description="Nightly: Walmart CDC · dp1 Bronze → dp2 Silver/Gold → dp4 warehouse → dp3 labels (→ ML refresh)",
+    description="Nightly: Walmart CDC · dp1 Bronze → dp2 Silver/Gold → dp3 features → dp4 warehouse → dp3 labels (→ ML refresh)",
     start_date=pendulum.datetime(2026, 1, 1, tz="Asia/Ho_Chi_Minh"),
     schedule="0 1 * * *",
     catchup=False,

@@ -44,8 +44,6 @@ Pipeline code and the role of each task: [Airflow AWS](pipeline_orchestration.md
 
 ### DP3: features
 
-> **History.** `dp3_features` and its table `feat_order_line_return_dp3` were removed in the Phase 1 review (2026-12): no job read the table. These screenshots record the earlier run.
-
 ![DataHub: fact_order_lines to build_return_features, feat_order_line_return and then validate_return_features](../evidence/aws/datahub/dp3-lineage.png)
 
 ![DataHub Quality feat_order_line_return_dp3: assertion dp3_features.validate_return_features with a green check](../evidence/aws/datahub/dp3-validation.png)
@@ -158,8 +156,6 @@ The screenshots were taken from the `Lineage` and `Quality` tabs of the real UI.
 ![DP2 assertion showing Passing in DataHub Quality](../images/datahub/dp2-validation.png)
 
 ### DP3
-
-> **History.** `dp3_features` and its table `feat_order_line_return_dp3` were removed in the Phase 1 review (2026-12): no job read the table. These screenshots record the earlier run.
 
 ![Gold fact to features in DataHub Lineage](../images/datahub/dp3-lineage.png)
 

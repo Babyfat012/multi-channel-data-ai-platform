@@ -88,7 +88,8 @@ with DAG(
     description="SKU features after each new Gold + labels: Parquet → separate batch → reconcile → publish Redis A/B",
     start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
     # Diagram "after each new Gold": every successful dp3_return_labels run, nightly or by hand. Dataset runs use
-    # the default end (= Gold Cutoff). Each run loads the full batch into the spare slot, so an emptied Redis heals on the next run.
+    # the default end (= Gold Cutoff). Each run copies the active slot into the spare one and materializes only the new
+    # window (active cutoff, end]; a candidate that does not reconcile is reloaded in full, so an emptied Redis heals.
     schedule=[GOLD_LABELS],
     catchup=False,
     is_paused_upon_creation=False,

@@ -11,7 +11,7 @@ Stages (each one only adds its own Variables; rerunning converges to the same co
 
 On AWS (PLATFORM_STORAGE=s3) `base` also loads every dp stage, with S3 packages and smaller Spark resources.
 
-    python3 -m scripts.data.setup_airflow [--stage base|dp1-files|dp1-cdc|dp2-silver|dp2-files|all]
+    python3 -m scripts.data.setup_airflow [--stage base|dp1-files|dp1-cdc|dp2-silver|dp2-files|dp3|all]
 """
 
 import argparse
@@ -55,11 +55,13 @@ STAGES = {
         "platform_dp2_amazon_silver_table": "stg_amazon_order_lines_dp2",
         "platform_dp2_walmart_silver_table": "stg_walmart_order_lines_dp2",
         "platform_gold_fact_table": "fact_order_lines_dp2",
+        "platform_dp2_amazon_dim_table": "dim_amazon_order_dp2",
     },
     "dp2-files": {
         **{f"platform_dp2_{c}_bronze_table": f"raw_{c}_orders_dp1" for c in NEW_CHANNELS},
         **{f"platform_dp2_{c}_silver_table": f"stg_{c}_order_lines_dp2" for c in NEW_CHANNELS},
     },
+    "dp3": {"platform_dp3_feature_table": "feat_order_line_return_dp3"},
 }
 
 

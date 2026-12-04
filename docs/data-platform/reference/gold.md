@@ -1,4 +1,4 @@
-# Gold Order Lines and return labels
+# Gold Order Lines, SCD2 dim, offline features and return labels
 
 ## Table `lakehouse.gold.fact_order_lines_dp2`
 
@@ -12,6 +12,7 @@ the secondary Order ID if any, and the original Order Line ID. Walmart always ha
 | Column group | Meaning |
 |---|---|
 | `channel`, `channel_order_id`, `channel_secondary_order_id`, `channel_line_id`, `order_line_key` | Identifiers and the key across the five Channels |
+| `amazon_order_version_key` | Amazon SCD2 version key matching the snapshot in the fact; null for the other four Channels |
 | `created_at`, `last_updated_time`, `order_status`, `channel_status` | Observed snapshot time and status |
 | `seller_sku`, `product_name`, `quantity` | The Seller's product; names are available for Walmart and the three new Channels, Amazon may be null |
 | `line_gross_amount`, `line_discount_amount`, `line_net_amount`, `currency` | Money per Order Line; Walmart has only the net amount, the gross/discount columns are null |
@@ -24,9 +25,7 @@ Money columns keep the source's currency unit. Total revenue queries must group 
 label or actual delivery time. For the decisions and source facts see
 `docs/data-platform/reference/gold_design.md`.
 
-## Table `lakehouse.gold.dim_amazon_order_dp2` (removed)
-
-> **History.** The Amazon SCD2 dim (`dim_amazon_order_dp2`, its two DP2 tasks and the fact column `amazon_order_version_key`) was removed in the Phase 1 review (2026-12): nothing read it. This section records the earlier design and run.
+## Table `lakehouse.gold.dim_amazon_order_dp2`
 
 One row per `(order_id, valid_from_ts)` pair observed in the Amazon Bronze
 exports. `valid_from_ts` is the status's `LastUpdateDate`/`lastUpdatedTime`;
@@ -48,9 +47,7 @@ The Gold fact also passed `invalid=0`, `duplicate_order_line_key=0` after the re
 
 ![Airflow Grid DP2 with SCD2 and Gold](../../images/airflow/dp2_silver-grid-scd2-five-channels.png)
 
-## Table `lakehouse.gold.feat_order_line_return_dp3` (removed)
-
-> **History.** `dp3_features` and its table `feat_order_line_return_dp3` were removed in the Phase 1 review (2026-12): no job read the table; ML builds its features from the Gold fact and labels. This section records the earlier design and run.
+## Table `lakehouse.gold.feat_order_line_return_dp3`
 
 Same grain as the fact. The job `spark_jobs/gold/build_order_snapshot_return_features.py` takes only columns that
 can be known **at the moment the Order is placed**: Channel, SKU, money, quantity, country and
@@ -131,8 +128,6 @@ mapping is consistent with the trial table's scope and is not a measurement of f
 
 ## On AWS
 
-The AWS run below still built the SCD2 dim and the feature table, both removed since (see their sections above).
-
 DP2/DP3 ran Spark on Compose EC2, with Iceberg tables on S3; the run_ids are in the
 [AWS manifest](../../evidence/aws/datahub-validation-aws-20261029.json).
 `fact_order_lines_dp2` unions the five Silver tables into 227,200,303 Order Lines;
@@ -144,8 +139,8 @@ DP2/DP3 ran Spark on Compose EC2, with Iceberg tables on S3; the run_ids are in 
 ![Session Manager EC2: fact_rows and feature_rows both 227,200,303, missing, extra and wrong_event_time equal to 0](../../evidence/aws/dp3-validate-log-20261028.png)
 
 The [fact job](../../../spark_jobs/gold/build_order_snapshot_lines.py),
-SCD2 job and
-feature job are submitted via
-[DAG DP2](../../../dags/dp2_silver.py) / DP3.
+[SCD2 job](../../../spark_jobs/gold/build_amazon_order_status_scd2.py) and
+[feature job](../../../spark_jobs/gold/build_order_snapshot_return_features.py) are submitted via
+[DAG DP2](../../../dags/dp2_silver.py) / [DP3](../../../dags/dp3_features.py).
 The SCD2/fact check logs show no errors; the features match the Gold key set, with no wrong event times.
 There is no AWS Navigator/ERD/DESCRIBE capture of the columns yet; the PASS log does not prove every Gold modeling requirement (fact, SCD2, features, schema).

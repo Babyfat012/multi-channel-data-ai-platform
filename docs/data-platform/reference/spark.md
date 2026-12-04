@@ -440,8 +440,8 @@ Variable `platform_spark_packages`, loaded by
 new Channels are loaded separately by
 [`scripts/data/setup_airflow.py`](../../../scripts/data/setup_airflow.py).
 
-The runs below are from October 2026, when DP1 still read Walmart over JDBC, DP2 also built an Amazon SCD2 dim and
-`dp3_features` existed; all three were removed in the Phase 1 review (2026-12).
+The runs below are from October 2026, when DP1 still read Walmart over JDBC; that path was removed in the Phase 1
+review (2026-12).
 
 | DAG | Main Spark job | Quality gate | Run evidence |
 |---|---|---|---|
@@ -541,7 +541,8 @@ the spec change for small Channels is measured separately in [Storage AWS](../da
 ![Spark Jobs, none: createOrReplace completes one stage, 114 tasks, duration 1.0 min](../../evidence/aws/spark-ui-skewb-jobs-20261029.png)
 
 Integration: [dp1_bronze](../../../dags/dp1_bronze.py) submits ingest, then validate, for each source;
-[dp2_silver](../../../dags/dp2_silver.py) submits normalization/dedup, then builds and validates Gold.
+[dp2_silver](../../../dags/dp2_silver.py) submits normalization/dedup, then Gold/SCD2;
+[dp3_features](../../../dags/dp3_features.py) submits feature build/validate.
 [Airflow AWS](../pipeline_orchestration.md#on-aws) embeds the Graph/Gantt/logs and explains each component.
 The Master screenshot below belongs to DP1; the skew experiment above ran separately via the script,
 and the benchmark's run_id is not attributed to a DAG run.

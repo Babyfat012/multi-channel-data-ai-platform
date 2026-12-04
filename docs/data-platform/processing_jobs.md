@@ -69,11 +69,9 @@ So the project keeps `hash` to avoid many small files. Changing the spec for sma
 
 **How Spark is called from the pipeline.** Airflow submits the Spark jobs through these DAGs:
 - [dp1_bronze](../../dags/dp1_bronze.py): submits the ingest job, then validates each source.
-- [dp2_silver](../../dags/dp2_silver.py): submits the normalize-and-dedup job (Silver), then builds and validates Gold.
+- [dp2_silver](../../dags/dp2_silver.py): submits the normalize-and-dedup job (Silver), then builds Gold and SCD2.
+- [dp3_features](../../dags/dp3_features.py): submits the feature-building job, then validates the features.
 - [dp4_warehouse](../../dags/dp4_warehouse.py) and [dp3_return_labels](../../dags/dp3_return_labels.py): read the Gold fact.
-
-The screenshots below are from the earlier run, when DP2 also built an Amazon SCD2 dim and a `dp3_features` DAG
-existed; both were removed in the Phase 1 review (2026-12).
 
 Airflow Graph, Gantt and log screenshots and an explanation of each component are in [Airflow AWS](pipeline_orchestration.md#on-aws).
 The Spark Master screenshot below belongs to the DP1 run. The skew experiment above was run separately with a script,

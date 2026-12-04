@@ -31,6 +31,7 @@ def test_nightly_chain_runs_labels_last_and_starts_paused():
     assert chain == [
         "dp1_bronze",
         "dp2_silver",
+        "dp3_features",
         "dp4_warehouse",
         "dp3_return_labels",
     ]
@@ -45,7 +46,7 @@ def test_nightly_chain_runs_labels_last_and_starts_paused():
 
 def test_children_stay_manual_so_nothing_runs_twice():
     """The chain triggers them; their own schedule must stay None, or they would also run on their own."""
-    for child in ("dp1_bronze", "dp2_silver", "dp4_warehouse", "dp3_return_labels"):
+    for child in ("dp1_bronze", "dp2_silver", "dp3_features", "dp4_warehouse", "dp3_return_labels"):
         assert dag_kwargs(child)["schedule"] == "None", child
 
 
