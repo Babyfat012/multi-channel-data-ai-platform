@@ -24,18 +24,9 @@ DATASETS = {
     "dp2": "lakehouse.gold.fact_order_lines_dp2",
     "dp3": "lakehouse.gold.feat_order_line_return_dp3",
 }
-# Image set for the two checks re-run with the 2026-10-18 code; written to a separate directory so
-# the six historical images in docs/images/datahub/ are not overwritten.
 PROFILES = {
-    "legacy": (DATASETS, OUTPUT),
-    "v2": (
-        {
-            "dp1-cdc": "lakehouse.bronze.raw_walmart_cdc_v2",
-            "dp3": "lakehouse.gold.feat_order_line_return_dp3",
-        },
-        OUTPUT / "v2",
-    ),
-    # DataHub on EC2 (via tunnel 9002), published from v1 DAG logs of the 100 GB run on 27–28/10.
+    "local": (DATASETS, OUTPUT),
+    # DataHub on EC2 (via tunnel 9002), published from the DAG logs of the 100 GB run on 27–28/10.
     "aws": (DATASETS, ROOT / "docs" / "evidence" / "aws" / "datahub"),
 }
 
@@ -124,7 +115,7 @@ async def collapse_sidebar(page: ChromePage) -> None:
     await asyncio.sleep(0.5)
 
 
-async def capture(inspect_only: bool, profile_name: str = "legacy") -> None:
+async def capture(inspect_only: bool, profile_name: str = "local") -> None:
     """Log in and capture Lineage and Quality screenshots for one dataset profile."""
     datasets, output = PROFILES[profile_name]
     if not inspect_only:
@@ -166,8 +157,8 @@ def main() -> None:
     parser.add_argument(
         "--profile",
         choices=sorted(PROFILES),
-        default="legacy",
-        help="legacy = the six historical images; v2 = CDC v2 and DP3 re-run, separate directory",
+        default="local",
+        help="local = local DataHub into docs/images/datahub; aws = DataHub on EC2 into docs/evidence/aws/datahub",
     )
     args = parser.parse_args()
     asyncio.run(capture(args.inspect_only, args.profile))

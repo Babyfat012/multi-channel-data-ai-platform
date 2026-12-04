@@ -84,6 +84,8 @@ Policies tested: API key, PII request, rate limit, `mcpAuthorization`, and A2A f
 Results on EKS (`platform-apps`) after splitting out the MCP pod: **24/24** checks passed, consisting of the 18 policy rows in the table below and 6 Prometheus metric checks.
 Result record: [gateway-smoke-20261109.json](../evidence/aws/gateway-smoke-20261109.json). The run before the split passed 22/22 ([receipt](../evidence/aws/gateway-smoke.json)).
 
+![Policy table before the MCP split: 16 rows, MCP tools/list and get_sku_features, A2A with/without key for three Agents, delete_all_features blocked, rate limit 429, all PASS](../evidence/aws/gateway-smoke-policy-table.png)
+
 ![Policy table on EKS: API key 401/200, PII 403, MCP tools/list, get_sku_features, predict_return_risk, search_policy_chunks, A2A with/without key for three Agents, tool not on the list blocked, rate limit 429](../evidence/aws/gateway-smoke-policy-table-20261109.png)
 
 - **API key:** without a key, `401` on LLM, MCP and A2A for all three Agents; with a key, `200`.

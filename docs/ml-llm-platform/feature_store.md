@@ -179,6 +179,8 @@ When the EKS node group was scaled to 0 and back up, the Redis pod lost all its 
 
 2. Reload the batch with the `ml_feature_materialize` DAG using `full_reload=true` (after changing `PLATFORM_FEAST_REDIS` to the current EKS node IP): all four tasks green, Redis has **2,000 keys** (the number of SKUs), AOF writing normally.
 
+   ![Airflow AWS ml_feature_materialize full_reload while running: export_sku_daily log, Spark finishing tasks of stage 5 (124/184)](../evidence/aws/airflow-ml-feature-materialize-export-log-running.png)
+
    ![Airflow AWS ml_feature_materialize full_reload: export_sku_daily, export_training_lines, feast_apply, materialize_incremental all success](../evidence/aws/airflow-ml-feature-materialize-reload-success.png)
 
 3. Replace the Redis pod (`kubectl delete pod -l app=redis`): new pod `Ready`, `dbsize` **2000 before and 2000 after**, `loading 0`, `aof_enabled 1`, `aof_last_write_status ok`, PVC `redis-data` still `Bound`.

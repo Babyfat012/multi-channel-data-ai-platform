@@ -19,13 +19,8 @@ FACT = "lakehouse.gold.fact_order_lines_dp2"
 DIM = "lakehouse.gold.dim_amazon_order_dp2"
 FEATURE = "lakehouse.gold.feat_order_line_return_dp3"
 LABELS = "lakehouse.gold.fact_return_labels_dp3"
-# The Walmart-only label table (old dp3_walmart_labels DAG) stays on DataHub as historical evidence;
-# the dp3_return_labels DAG now writes one label table for all five Channels.
-LABELS_LEGACY = "lakehouse.gold.fact_walmart_return_labels_dp3"
 # Flink (lakehouse-bronze-streams) writes walmart_order_changes (with source_epoch); dp_nightly gates on it.
-# raw_walmart_cdc stays on DataHub as historical evidence of the 2026-10-13 run; no job writes to it anymore.
 CDC = "lakehouse.bronze.walmart_order_changes"
-CDC_LEGACY = "lakehouse.bronze.raw_walmart_cdc"
 # DP4: 30 days of five-Channel Gold on EC2 PostgreSQL (warehouse serving per-SKU lookups, indexed).
 WAREHOUSE = "warehouse.fact_order_lines_30d_dp2"
 DATASETS = (
@@ -35,9 +30,7 @@ DATASETS = (
     DIM,
     FEATURE,
     LABELS,
-    LABELS_LEGACY,
     CDC,
-    CDC_LEGACY,
     WAREHOUSE,
 )
 RAW_AMAZON = "/data/raw/source-exports/channel=amazon/dataset=orders"
@@ -123,11 +116,7 @@ def platform_of(name: str) -> str:
 
 
 def description(name: str, platform: str) -> str:
-    """Dataset description; the CDC v1 table is explicitly marked as historical."""
-    if name == CDC_LEGACY:
-        return f"PLATFORM {platform}: {name} (legacy CDC v1, evidence of run 2026-10-13; DAG now writes {CDC})"
-    if name == LABELS_LEGACY:
-        return f"PLATFORM {platform}: {name} (legacy Walmart-only labels; DAG now writes {LABELS})"
+    """Dataset description shown on DataHub."""
     return f"PLATFORM {platform}: {name}"
 
 
@@ -144,7 +133,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     jobs = job_map(args.raw_root, tuple(args.dags) if args.dags else None)
-    # No DAG selected: also keep historical tables no job writes anymore (CDC v1), as before.
+    # No DAG selected: publish every known table, even one no job of this run touches.
     names = datasets_of(jobs) + ([] if args.dags else list(DATASETS))
     names = list(dict.fromkeys(names))
 

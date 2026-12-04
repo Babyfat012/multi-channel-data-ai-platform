@@ -1,4 +1,4 @@
-# Local hooks (ADR-0012): ruff + early warning on breaking contract edits. Not a CI replacement —
+# Local hooks: ruff + early warning on breaking contract edits. Not a CI replacement —
 # `git commit --no-verify` can skip these hooks. Install: `uvx pre-commit install`.
 repos:
   - repo: local

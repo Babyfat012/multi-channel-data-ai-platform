@@ -23,8 +23,6 @@ def test_walmart_lineage_runs_through_cdc():
     assert not any("walmart" in task for task in jobs["dp1_bronze"])
     assert jobs["dp2_silver"]["ingest_walmart_silver"][0] == ["lakehouse.bronze.walmart_orders"]
     assert publisher.FLOW_PLATFORM["lakehouse-bronze-streams"] == "flink"
-    assert publisher.CDC_LEGACY in publisher.DATASETS
-    assert "legacy" in publisher.description(publisher.CDC_LEGACY, "iceberg")
 
 
 def test_aws_only_draws_dags_that_ran_with_s3_sources():

@@ -181,6 +181,10 @@ The "Up to 3 pods" column records the time and the target value at that moment: 
 Timestamps are only as precise as the script's 15–25 second sampling interval. HPA events record `New size: 3` and `New size: 2`.
 Returning to 2 pods takes a long time because HPA waits for a 5-minute stabilization window before scaling down. The load here is short in-cluster requests, not production traffic.
 
+![feature_api_scale_test.sh on feature-api: target 0 → 15332m → 60538m/10, pods 2 → 3 at t=47s](../evidence/aws/feature-api-scale-log-up-20261109.png)
+
+![feature_api_scale_test.sh on feature-mcp: target 4175m → 31008m → 59296m/10, pods 2 → 3 at t=46s](../evidence/aws/feature-mcp-scale-log-up-20261109.png)
+
 ![Under load: HPA feature-api and feature-mcp both at REPLICAS 3, new pods wf27d and kq5wg](../evidence/aws/feature-api-mcp-scale-up-20261109.png)
 
 ![After load: both back to REPLICAS 2](../evidence/aws/feature-api-mcp-scale-down-20261109.png)
