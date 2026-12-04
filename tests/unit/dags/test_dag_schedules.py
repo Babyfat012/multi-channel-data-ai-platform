@@ -31,7 +31,6 @@ def test_nightly_chain_runs_labels_last_and_starts_paused():
     assert chain == [
         "dp1_bronze",
         "dp2_silver",
-        "dp3_features",
         "dp4_warehouse",
         "dp3_return_labels",
     ]
@@ -46,7 +45,7 @@ def test_nightly_chain_runs_labels_last_and_starts_paused():
 
 def test_children_stay_manual_so_nothing_runs_twice():
     """The chain triggers them; their own schedule must stay None, or they would also run on their own."""
-    for child in ("dp1_bronze", "dp2_silver", "dp3_features", "dp4_warehouse", "dp3_return_labels"):
+    for child in ("dp1_bronze", "dp2_silver", "dp4_warehouse", "dp3_return_labels"):
         assert dag_kwargs(child)["schedule"] == "None", child
 
 
@@ -63,7 +62,6 @@ def test_ml_refresh_waits_for_the_labels_dataset_from_one_shared_object():
 
 def test_walmart_reaches_bronze_only_through_cdc_beside_the_nightly_chain():
     """Flink streams the change events; dp1_walmart_cdc gates and applies them; nothing reads Walmart's database."""
-    assert not (DAGS / "dp1_cdc.py").exists()
     assert "@@CDC_TABLE@@" in (DAGS.parent / "flink_jobs/lakehouse/bronze_streams.sql").read_text()
     cdc = (DAGS / "dp1_walmart_cdc.py").read_text()
     assert cdc.index("validate_walmart_order_changes.py") < cdc.index(

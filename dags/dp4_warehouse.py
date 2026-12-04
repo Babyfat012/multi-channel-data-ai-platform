@@ -26,7 +26,7 @@ with DAG(
         runtime_groups=("iceberg", "postgres"),
         application_args=[
             "--source-table",
-            "{{ var.value.platform_dp3_gold_source_table }}",
+            "{{ var.value.platform_gold_fact_table }}",
             "--cutoff",
             "{{ var.value.platform_ml_cutoff }}",
             "--days",

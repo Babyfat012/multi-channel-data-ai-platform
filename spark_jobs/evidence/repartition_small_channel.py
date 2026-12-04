@@ -1,7 +1,7 @@
 """Compact small files of a small Channel's table: change day → month partitioning (partition evolution), then rewrite.
 
 The small-Channel Bronze table partitioned by day has 1 file/day (~2.5 MB), so `rewrite_data_files` usually cannot
-compact anything (gap #16). The job measures first, changes the spec, rewrites everything with the new spec, measures again and blocks if
+compact anything. The job measures first, changes the spec, rewrites everything with the new spec, measures again and blocks if
 the data changed (fingerprint). The old spec stays in earlier snapshots: roll back with `rollback_to_snapshot`.
 
 Run: spark-submit .../repartition_small_channel.py --table lakehouse.bronze.raw_shopee_orders_dp1 \

@@ -1,4 +1,4 @@
-"""Warehouse DAG: all five Channels, 30 days before the Gold A Cutoff; a row count mismatch blocks it."""
+"""Warehouse DAG: all five Channels, 30 days before the ML Cutoff; a row count mismatch blocks it."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_dag_exports_thirty_days_before_ml_cutoff():
-    """Same Cutoff as ML (Gold A), 30-day window, the right warehouse job."""
+    """Same Cutoff as the ML exports, 30-day window, the right warehouse job."""
     text = (ROOT / "dags/dp4_warehouse.py").read_text()
     assert "/opt/spark_jobs/warehouse/export_order_snapshot_lines.py" in text
     assert "var.value.platform_ml_cutoff" in text

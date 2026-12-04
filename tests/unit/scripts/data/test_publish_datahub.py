@@ -26,11 +26,11 @@ def test_walmart_lineage_runs_through_cdc():
 
 
 def test_aws_only_draws_dags_that_ran_with_s3_sources():
-    """AWS ran 3 DAGs: no CDC/label lineage drawn; file sources are S3, not local /data."""
+    """A run of only the file DAGs: no CDC/label lineage drawn; file sources are S3, not local /data."""
     root = "s3a://platform-raw/order_snapshots/source-exports"
-    jobs = publisher.job_map(root, ("dp1_bronze", "dp2_silver", "dp3_features"))
+    jobs = publisher.job_map(root, ("dp1_bronze", "dp2_silver"))
     names = publisher.datasets_of(jobs)
-    assert set(jobs) == {"dp1_bronze", "dp2_silver", "dp3_features"}
+    assert set(jobs) == {"dp1_bronze", "dp2_silver"}
     assert publisher.CDC not in names and publisher.LABELS not in names
     assert f"{root}/channel=amazon/dataset=orders" in names
     assert not any(n.startswith("/data/") for n in names)

@@ -1,6 +1,8 @@
 """Compact the seven Amazon Bronze partitions with more than one data file.
 
-Measure the same payload-reading query before and after on exactly those dates.
+Measure the same payload-reading query before and after on exactly those dates. Ran once in October 2026,
+when the table was still named `raw_amazon_orders` (now `raw_amazon_orders_dp1`); kept as the code behind
+the numbers in docs/data-platform/data_storage.md.
 """
 
 from __future__ import annotations

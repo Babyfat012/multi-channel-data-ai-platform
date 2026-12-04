@@ -1,5 +1,5 @@
 {
- "description": "Contract sim-native-v1/tiktok_shop/1 (TikTok Shop order detail, pipeline A): required = fields the Silver job needs for a correct row; other fields it reads are typed but may be absent.",
+ "description": "Contract sim-native-v1/tiktok_shop/1 (TikTok Shop order detail): required = fields the Silver job needs for a correct row; other fields it reads are typed but may be absent.",
  "properties": {
   "data": {
    "properties": {

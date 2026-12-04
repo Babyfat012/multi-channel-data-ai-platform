@@ -5,9 +5,9 @@ CI runs `python -m spark_jobs.lib.data_contracts check-registry`; the same CLI h
 The order-lifecycle (v2) contracts, quarantine gate and their evidence were removed with that pipeline
 (archived in git tag `v2-archive`).
 
-## Pipeline A (dp1 → dp2): `sim-native-v1`
+## Bronze contracts (dp1 → dp2): `sim-native-v1`
 
-Pipeline A checks contracts on Bronze (diagram: nightly lakehouse, first step "Check contracts"). The subjects are
+The nightly build checks contracts on Bronze (diagram: nightly lakehouse, first step "Check contracts"). The subjects are
 `sim-native-v1/{amazon,walmart,shopee,shopify,tiktok_shop}` with parsers `snapshots/*`; the row check is
 `contract_reasons` in [`snapshot_contracts.py`](../../../spark_jobs/lib/snapshot_contracts.py).
 

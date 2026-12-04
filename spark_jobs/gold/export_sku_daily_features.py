@@ -1,4 +1,4 @@
-"""Gold A → Parquet of daily SKU feature snapshots, the offline store for Feast.
+"""Gold → Parquet of daily SKU feature snapshots, the offline store for Feast.
 
 Reads `fact_order_lines_dp2` + `fact_return_labels_dp3` (five Channels), computes the 90-day return rate
 at each 00:00 UTC only from labels known at snapshot time, then overwrites the Parquet directory (`s3a://`: local

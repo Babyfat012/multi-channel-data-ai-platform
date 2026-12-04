@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 
 from airflow import DAG
@@ -10,6 +11,8 @@ from airflow.models import Variable
 from airflow.operators.python import PythonOperator
 from platform_runtime import resolve_runtime_env
 from platform_spark_operator import PlatformSparkSubmitOperator
+
+log = logging.getLogger(__name__)
 
 
 def verify_runtime_configuration() -> None:
@@ -61,12 +64,13 @@ def verify_runtime_configuration() -> None:
     if not {"platform_minio", "platform_postgres"}.issubset(encrypted_connections):
         raise ValueError("Expected MinIO and PostgreSQL passwords to be encrypted in Airflow")
 
-    print(
-        "PLATFORM runtime configuration resolved: "
-        f"connections={','.join(connection_ids)}; "
-        f"variables={','.join(variable_names)}; "
-        f"encrypted_passwords={','.join(encrypted_connections)}; "
-        f"resolved_keys={len(resolved)}"
+    log.info(
+        "PLATFORM runtime configuration resolved: connections=%s; variables=%s; "
+        "encrypted_passwords=%s; resolved_keys=%d",
+        ",".join(connection_ids),
+        ",".join(variable_names),
+        ",".join(encrypted_connections),
+        len(resolved),
     )
 
 

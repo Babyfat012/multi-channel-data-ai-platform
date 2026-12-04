@@ -100,9 +100,7 @@ def load_config(path):
 def plan_maintenance(metadata, config, now=None):
     """Return actions with reasons; the orphan dry-run is always present, no_op only considers table changes.
 
-    The brief requires both that orphans are always planned and that a second run has empty actions.
-    Keep the orphan safety rule: no_op=true means no mutation,
-    and actions still contain exactly the orphan dry-run inventory.
+    no_op=true means no mutation; actions then hold exactly the orphan dry-run inventory.
     """
     config = validated_config(config)
     now = utc(now or datetime.now(timezone.utc))

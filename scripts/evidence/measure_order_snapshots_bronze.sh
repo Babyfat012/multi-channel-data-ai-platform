@@ -12,15 +12,6 @@
 # Event logs of all three runs are in ./out/spark-events -> reopen them with the History Server to take
 # screenshots after the job finishes (the Spark UI on port 4040 dies with the job).
 #
-# Walmart (job 01b, reads PostgreSQL over JDBC) has its own trio, same "measure before deciding" pattern:
-#   wal1  — 1 JDBC connection   -> Spark's DEFAULT behavior: one task pulls the whole table. Baseline.
-#   wal16 — 16 JDBC connections -> SAME data, read in parallel. Seconds comparable because same scale.
-#   wal   — the real Walmart table, final configuration.
-# The first two runs write to `raw_walmart_orders_smoke` so the real table is not overwritten.
-# PostgreSQL must be loaded first:
-#   uv run python -m data_generator load-postgres --source /data/raw --sample-days 20 \
-#     --dsn postgresql://<user>:<pass>@localhost:5432/sources
-#
 # Brief 02 (handle skew) has its own trio, NOT part of `all`. All three run on the SAME 20 sample
 # days, AQE OFF like baseline run1 (72.3s), changing only configuration — the job bronze/ingest_amazon_order_snapshots.py
 # stays unchanged. Each run writes to a scratch table `raw_amazon_orders_skew_*`, DROPped after measuring:
@@ -38,7 +29,7 @@
 # and gets OOM-killed by Docker. `table-default.*` is an Iceberg catalog property: it applies to NEWLY
 # created tables, so only the scratch tables change; the job defaults and the two real tables do not.
 #
-# Usage: bash scripts/evidence/measure_order_snapshots_bronze.sh [run1|run2|run3|wal1|wal16|wal|all|skew_0|skew_a|skew_b|skew_c|drop_skew]
+# Usage: bash scripts/evidence/measure_order_snapshots_bronze.sh [run1|run2|run3|all|skew_0|skew_a|skew_b|skew_c|drop_skew]
 # AWS (on EC2, /opt/platform): PLATFORM_STORAGE=s3 bash scripts/evidence/measure_order_snapshots_bronze.sh skew_0
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -47,10 +38,6 @@ export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
 WHICH="${1:-all}"
 MASTER_CONTAINER="${MASTER_CONTAINER:-platform-spark-master-1}"
 ICEBERG_PKGS="org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.11.0,org.apache.iceberg:iceberg-aws-bundle:1.11.0"
-# PostgreSQL JDBC driver — only job 01b needs it, but it is added to both so there is no second
-# list to remember. Spark ignores unused jars; the cost is a few seconds of download the first time, then cached.
-JDBC_PKGS="org.postgresql:postgresql:42.7.4"
-ALL_PKGS="$ICEBERG_PKGS,$JDBC_PKGS"
 # AWS: /opt/platform is written by rsync (sudo), so it may not be writable; logs go to the ubuntu user's HOME.
 if [[ "${PLATFORM_STORAGE:-minio}" == s3 ]]; then LOG_DIR="${LOG_DIR:-$HOME/bronze-runs}"; else LOG_DIR="${LOG_DIR:-out/bronze-runs}"; fi
 mkdir -p "$LOG_DIR"
@@ -73,11 +60,11 @@ submit() {
   else
     docker exec "$MASTER_CONTAINER" /opt/spark/bin/spark-submit \
       --master spark://spark-master:7077 \
-      --packages "$ALL_PKGS" \
+      --packages "$ICEBERG_PKGS" \
       ${EXTRA_SUBMIT_ARGS:-} \
       "/opt/spark_jobs/$job" "$@" > "$log" 2>&1
   fi
-  grep -E "^run_id|^(source|target) table|^AQE|^days to load|^partitioned by|^JDBC connections|^DONE|^Row count" \
+  grep -E "^run_id|^(source|target) table|^AQE|^days to load|^partitioned by|^DONE|^Row count" \
     "$log" || tail -5 "$log"
 }
 
@@ -92,18 +79,6 @@ case "$WHICH" in
     ;;&
   run3|all)
     submit "run3-180days-aqe-on" bronze/ingest_amazon_order_snapshots.py --aqe on --table raw_amazon_orders
-    ;;&
-  wal1|all)
-    submit "wal1-jdbc-1conn" bronze/ingest_walmart_order_snapshots.py \
-      --num-partitions 1 --table raw_walmart_orders_smoke
-    ;;&
-  wal16|all)
-    submit "wal16-jdbc-16conn" bronze/ingest_walmart_order_snapshots.py \
-      --num-partitions 16 --table raw_walmart_orders_smoke
-    ;;&
-  wal|all)
-    submit "wal-full-16conn" bronze/ingest_walmart_order_snapshots.py \
-      --num-partitions 16 --table raw_walmart_orders
     ;;&
   skew_0)
     # Brief 02, control: exactly the run1 configuration (default shuffle 200, AQE off), in the skew_a/b/c environment.
@@ -137,8 +112,8 @@ case "$WHICH" in
       docker compose exec -T trino trino --execute "DROP TABLE IF EXISTS lakehouse.bronze.raw_amazon_orders_$t"
     done
     ;;
-  run1|run2|run3|wal1|wal16|wal|all|skew_0|skew_a|skew_b|skew_c) ;;
-  *) echo "Argument must be run1 | run2 | run3 | wal1 | wal16 | wal | all | skew_0 | skew_a | skew_b | skew_c | drop_skew" >&2; exit 2 ;;
+  run1|run2|run3|all|skew_0|skew_a|skew_b|skew_c) ;;
+  *) echo "Argument must be run1 | run2 | run3 | all | skew_0 | skew_a | skew_b | skew_c | drop_skew" >&2; exit 2 ;;
 esac
 
 if [[ "${PLATFORM_STORAGE:-minio}" == s3 ]]; then

@@ -64,7 +64,7 @@ def j(path: str):
 
 
 def epoch_seconds(col):
-    """Convert millisecond or second epoch values to Spark timestamps."""
+    """Convert epoch seconds (TikTok, Shopee export times) to Spark timestamps."""
     return F.to_timestamp(F.from_unixtime(col.cast("long")))
 
 

@@ -1,4 +1,4 @@
-"""DP1 Validate: reconcile the Bronze table with the source and check provenance/payload.
+"""DP1 Validate (Amazon): reconcile the Bronze table with the source files and check provenance/payload.
 
 Bronze must keep both duplicates and both Amazon schema shapes. So validation checks the data
 was copied completely and is traceable, without requiring a unique key or a single JSON schema.
@@ -8,7 +8,6 @@ The job runs after every Spark ingest; any failed condition turns the Airflow ta
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 
 from pyspark.sql import SparkSession
@@ -26,13 +25,12 @@ from spark_jobs.lib.snapshot_contracts import (
 )
 
 AMAZON_SOURCE = "/data/raw/source-exports/channel=amazon/dataset=orders"
-WALMART_SOURCE = "walmart.orders"
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Read exactly the source, target table and day range of the ingest that just ran."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--channel", choices=("amazon", "walmart"), required=True)
+    parser.add_argument("--channel", choices=("amazon",), default="amazon")
     parser.add_argument("--table", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--window-days", type=int, default=0)
@@ -60,65 +58,27 @@ def amazon_source_rows(
     return spark.read.text([f"{source}/export_date={day}" for day in selected]).count()
 
 
-def walmart_source_rows(spark: SparkSession) -> int:
-    """Count the PostgreSQL source table via JDBC, not the Bronze table again."""
-    query = f"(SELECT count(*) AS n FROM {WALMART_SOURCE}) AS source_count"
-    jdbc = {
-        "url": f"jdbc:postgresql://{os.environ.get('POSTGRES_HOST', 'postgres')}:"
-        f"{os.environ.get('POSTGRES_PORT', '5432')}/{os.environ['POSTGRES_DB']}",
-        "user": os.environ["POSTGRES_USER"],
-        "password": os.environ["POSTGRES_PASSWORD"],
-        "driver": "org.postgresql.Driver",
-        "dbtable": query,
-    }
-    return int(spark.read.format("jdbc").options(**jdbc).load().first()["n"])
-
-
 def validate(spark: SparkSession, channel: str, table: str, run_id: str, source_rows: int) -> None:
     """Check the table has rows, all columns, the full row count and no broken provenance/payload."""
     full_name = f"lakehouse.bronze.{table}"
     df = spark.table(full_name)
-    required = (
-        {"payload", "source_file", "export_date", "ingested_at", "run_id"}
-        if channel == "amazon"
-        else {
-            "purchase_order_id",
-            "raw_payload",
-            "source_table",
-            "fetched_at",
-            "ingested_at",
-            "run_id",
-        }
-    )
+    required = {"payload", "source_file", "export_date", "ingested_at", "run_id"}
     missing = required - set(df.columns)
     if missing:
         raise ValueError(f"{full_name}: missing Bronze columns {sorted(missing)}")
 
-    if channel == "amazon":
-        source_id = F.coalesce(
-            F.get_json_object("payload", "$.AmazonOrderId"),
-            F.get_json_object("payload", "$.orderId"),
-        )
-        invalid = (
-            F.col("payload").isNull()
-            | (F.length("payload") == 0)
-            | source_id.isNull()
-            | F.col("source_file").isNull()
-            | (F.length("source_file") == 0)
-            | F.col("export_date").isNull()
-        )
-    else:
-        source_id = F.get_json_object("raw_payload", "$.purchaseOrderId")
-        invalid = (
-            F.col("raw_payload").isNull()
-            | (F.length("raw_payload") == 0)
-            | source_id.isNull()
-            | F.col("purchase_order_id").isNull()
-            | (source_id != F.col("purchase_order_id"))
-            | (F.col("source_table") != WALMART_SOURCE)
-            | F.col("source_table").isNull()
-            | F.col("fetched_at").isNull()
-        )
+    source_id = F.coalesce(
+        F.get_json_object("payload", "$.AmazonOrderId"),
+        F.get_json_object("payload", "$.orderId"),
+    )
+    invalid = (
+        F.col("payload").isNull()
+        | (F.length("payload") == 0)
+        | source_id.isNull()
+        | F.col("source_file").isNull()
+        | (F.length("source_file") == 0)
+        | F.col("export_date").isNull()
+    )
     invalid = (
         invalid
         | F.col("ingested_at").isNull()
@@ -127,9 +87,7 @@ def validate(spark: SparkSession, channel: str, table: str, run_id: str, source_
     )
     # Contract check (sim-native-v1) rides on the same scan: one agg over the same rows.
     registry = channel_contracts(channel=channel)
-    checked = with_contract(
-        df, channel, "payload" if channel == "amazon" else "raw_payload", registry
-    )
+    checked = with_contract(df, channel, "payload", registry)
     result = checked.agg(
         F.count("*").alias("rows"),
         F.sum(F.when(invalid, 1).otherwise(0)).alias("invalid_rows"),
@@ -171,11 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     spark = build_spark(f"dp1-validate-{args.channel}-{args.table}")
     try:
-        source_rows = (
-            amazon_source_rows(spark, args.window_days, args.window_start, args.source)
-            if args.channel == "amazon"
-            else walmart_source_rows(spark)
-        )
+        source_rows = amazon_source_rows(spark, args.window_days, args.window_start, args.source)
         validate(spark, args.channel, args.table, args.run_id, source_rows)
         return 0
     finally:

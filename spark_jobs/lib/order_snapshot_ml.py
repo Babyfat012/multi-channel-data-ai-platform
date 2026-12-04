@@ -1,4 +1,4 @@
-"""Gold A (order snapshot) → training set and daily SKU features for ML, point-in-time correct.
+"""Gold (order snapshot fact + return labels) → training set and daily SKU features for ML, point-in-time correct.
 
 A label is only "known" from `label_available_at`: the feature snapshot at 00:00 on day S only counts
 labels with `label_available_at <= S`, and the training set only takes labels available before the cutoff.

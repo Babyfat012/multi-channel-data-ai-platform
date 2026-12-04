@@ -26,7 +26,7 @@ with DAG(
         application="/opt/spark_jobs/gold/build_order_snapshot_return_labels.py",
         application_args=[
             "--fact-table",
-            "{{ var.value.platform_dp3_gold_source_table }}",
+            "{{ var.value.platform_gold_fact_table }}",
             "--run-id",
             "{{ run_id }}",
             # Executors read these two paths directly: local is a bind mount, AWS is S3.

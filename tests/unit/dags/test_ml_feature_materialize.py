@@ -84,6 +84,7 @@ def _run_feast_with_fake_runtime():
         "FEAST": "feast",
         "FEAST_PYTHON": "feast-python",
         "ENSURE_24H": "ensure_24h",
+        "log": Mock(),
     }
     exec(compile(ast.Module(body=[fn], type_ignores=[]), "run_feast", "exec"), scope)
     return scope["run_feast"], run

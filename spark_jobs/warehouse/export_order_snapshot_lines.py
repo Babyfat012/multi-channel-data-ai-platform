@@ -1,7 +1,7 @@
 """Copy the last 30 days of the five-Channel Gold fact to the PostgreSQL warehouse, with an index.
 
 The warehouse keeps the "hot" part for fast per-SKU lookups; the full history is in Iceberg. Few columns are kept
-to fit the EBS disk. Write-audit-publish (gap D8): load a staging table, reconcile row counts per Channel with Gold
+to fit the EBS disk. Write-audit-publish: load a staging table, reconcile row counts per Channel with Gold
 and index it, then swap it in with one transaction. Readers see the old table or the new one, never an empty or
 half-loaded one, and a failed reconciliation leaves the serving table untouched. Cost: the disk holds both copies
 during the load.

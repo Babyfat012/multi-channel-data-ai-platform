@@ -1,5 +1,5 @@
 {
- "description": "Contract sim-native-v1/amazon/2 (Amazon 2026 (camelCase), pipeline A): required = fields the Silver job needs for a correct row; other fields it reads are typed but may be absent.",
+ "description": "Contract sim-native-v1/amazon/2 (Amazon 2026 (camelCase)): required = fields the Silver job needs for a correct row; other fields it reads are typed but may be absent.",
  "properties": {
   "createdTime": {
    "type": "string"

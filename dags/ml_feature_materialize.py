@@ -9,6 +9,7 @@ Publisher picks the latest snapshot per SKU up to end; the active release keeps 
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
@@ -23,6 +24,8 @@ from airflow.operators.python import PythonOperator
 from platform_datasets import GOLD_LABELS
 from platform_spark_operator import PlatformSparkSubmitOperator
 
+log = logging.getLogger(__name__)
+
 FEAST = "/home/airflow/feast-venv/bin/feast"
 FEAST_PYTHON = "/home/airflow/feast-venv/bin/python"
 ENSURE_24H = (
@@ -30,7 +33,7 @@ ENSURE_24H = (
     "ensure_offline_file(os.environ['FEAST_SKU_RETURN_24H_PATH'])"
 )
 REPO = "/opt/feature_store"
-# Gold A Cutoff: the simulated "now" of the ML exports (Airflow Variable platform_ml_cutoff).
+# Cutoff: the simulated "now" of the ML exports (Airflow Variable platform_ml_cutoff).
 CUTOFF = "{{ var.value.platform_ml_cutoff }}"
 # Spark writes via s3a://, Feast reads the same location via s3://.
 SPARK_ROOT = "{{ var.value.platform_feast_root | replace('s3://', 's3a://') }}"
@@ -77,7 +80,7 @@ def run_feast(*args, **context):
         result = subprocess.run(
             [FEAST, *args], cwd=repo, env=env, capture_output=True, text=True, check=False
         )
-    print(result.stdout, result.stderr, sep="\n")
+    log.info("%s\n%s", result.stdout, result.stderr)
     result.check_returncode()
 
 
@@ -86,7 +89,7 @@ with DAG(
     description="SKU features after each new Gold + labels: Parquet → separate batch → reconcile → publish Redis A/B",
     start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
     # Diagram "after each new Gold": every successful dp3_return_labels run, nightly or by hand. Dataset runs use
-    # the default params (end = Gold Cutoff, full_reload=false): an empty Redis fails loudly (D3), it is not refilled.
+    # the default params (end = Gold Cutoff, full_reload=false): an empty Redis fails loudly, it is not refilled.
     schedule=[GOLD_LABELS],
     catchup=False,
     is_paused_upon_creation=False,

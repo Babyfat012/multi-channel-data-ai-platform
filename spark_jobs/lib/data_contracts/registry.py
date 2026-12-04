@@ -20,7 +20,7 @@ def resolve_contracts_dir(contracts_dir=None):
     return DOCKER_CONTRACTS_DIR if DOCKER_CONTRACTS_DIR.is_dir() else REPO_CONTRACTS_DIR
 
 
-# Pipeline A (dp1 → dp2) snapshot exports: one Silver parser per Channel shape (sim-native-v1 contracts).
+# Nightly lakehouse build (dp1 → dp2) snapshot exports: one Silver parser per Channel shape (sim-native-v1 contracts).
 SUPPORTED_PARSERS = {
     f"snapshots/{name}"
     for name in ("amazon/1", "amazon/2", "walmart/1", "shopee/1", "shopify/1", "tiktok_shop/1")
@@ -58,8 +58,8 @@ class Registry:
                     )
             for old, new in zip(versions, versions[1:]):
                 changes = diff(
-                    self.entries.get(old["schema_id"])["schema"],
-                    self.entries.get(new["schema_id"])["schema"],
+                    self.entries[old["schema_id"]]["schema"],
+                    self.entries[new["schema_id"]]["schema"],
                     new.get("migrations"),
                 )
                 if (

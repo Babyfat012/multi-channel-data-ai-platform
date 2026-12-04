@@ -1,8 +1,7 @@
 """Shared SparkSession wired to the Iceberg catalog on Lakekeeper, pinned to UTC.
 
 Pinning UTC is mandatory: Spark date functions follow the session time zone, and the Return label
-uses a 30-day window, so a time zone shift is a label shift. The two Bronze v1 jobs keep their own
-`build_spark` because they come with measurements in `docs/data-platform/reference/spark.md`.
+uses a 30-day window, so a time zone shift is a label shift.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ CATALOG = "lakehouse"
 
 
 def build_spark(app_name: str, shuffle_partitions: int | None = None) -> SparkSession:
-    """SparkSession wired to Lakekeeper + MinIO, UTC time zone.
+    """SparkSession wired to Lakekeeper (MinIO locally, S3 on AWS), UTC time zone.
 
     `shuffle_partitions=None` keeps the Spark default (200).
     """

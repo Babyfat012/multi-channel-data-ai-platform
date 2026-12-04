@@ -96,13 +96,12 @@ which Debezium emits as `c` events. The full loader TRUNCATEs the table, which w
 → delete**, waits for each event to appear in Kafka and writes the commit → Kafka time to `out/cdc/probe-*.json`.
 After the delete, the source table is back to its original rows.
 
-### Cutover check against the JDBC copy
+### Cutover check against the JDBC copy (history)
 
-[`compare_walmart_orders_with_jdbc.py`](../../../spark_jobs/cdc/compare_walmart_orders_with_jdbc.py) proves once that
-the CDC rebuild equals a JDBC copy of the same table: it compares the source columns as a multiset in both
-directions and prints `SAME ROWS` or `DIFFERENT`. The JDBC job
-([`ingest_walmart_order_snapshots.py`](../../../spark_jobs/bronze/ingest_walmart_order_snapshots.py)) stays in the repo
-for this check and for the Spark measurements in [spark.md](spark.md); no DAG runs it.
+At cutover, a one-off script (`spark_jobs/cdc/compare_walmart_orders_with_jdbc.py`) proved that the CDC rebuild
+equals a JDBC copy of the same table: it compared the source columns as a multiset in both directions. That
+script and the JDBC ingest job (`spark_jobs/bronze/ingest_walmart_order_snapshots.py`) were removed in the
+Phase 1 review (2026-12): the diagram allows Walmart only through CDC. They remain in git history.
 
 ## Status
 

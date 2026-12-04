@@ -1,8 +1,8 @@
 # Gold layer design — implemented decisions
 
 This document records the facts and choices settled before building Gold.
-The Gold fact, Amazon SCD2, features and label bridge have been verified in
-[the runs](gold.md). Business vocabulary is kept in
+The Gold fact and the label tables are verified in [the runs](gold.md). The Amazon SCD2 dim and the
+feature table were built and verified too, then removed in the Phase 1 review (2026-12) because nothing read them. Business vocabulary is kept in
 [terminology and data layers](../../shared/terminology.md).
 
 ## Verified facts
@@ -93,6 +93,8 @@ no duplicate keys or bad rows; see [runtime evidence](gold.md).
 
 ## ✅ Q4 — History source for the SCD2 dimension table
 
+> **History.** The Amazon SCD2 dim, the fact column `amazon_order_version_key` and the DP3 feature table were removed in the Phase 1 review (2026-12): nothing read them. Q4–Q6 and the section below record the earlier design.
+
 The SCD2 dimension table uses `valid_from_ts`, `valid_to_ts`, `is_current`
 and a relationship with the fact. The `seller.skus` source is currently a static catalog; the price on an Order
 Line is the transaction price and cannot be treated as Listing price history. Amazon Bronze has
@@ -165,6 +167,8 @@ documentation. **Chosen: A.**
   its schema is unchanged.
 
 ## On AWS
+
+The AWS run below still built the SCD2 dim and the feature table (removed since).
 
 DP2/DP3 Spark on Compose EC2 wrote Gold to S3; [Gold on AWS](gold.md#on-aws)
 embeds the validator log and links the fact, SCD2 and feature code.

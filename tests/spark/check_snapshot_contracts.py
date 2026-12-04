@@ -1,4 +1,4 @@
-"""Pipeline A contract check (spark_jobs/lib/snapshot_contracts.py) on a real local Spark, no Iceberg, no network.
+"""Bronze contract check (spark_jobs/lib/snapshot_contracts.py) on a real local Spark, no Iceberg, no network.
 
 Documents are generated from the sim-native-v1 schema files (minimal valid = required fields only), then broken
 on purpose. Run with the plain Spark image:

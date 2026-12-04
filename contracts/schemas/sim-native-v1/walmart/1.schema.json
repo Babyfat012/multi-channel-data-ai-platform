@@ -1,5 +1,5 @@
 {
- "description": "Contract sim-native-v1/walmart/1 (Walmart raw_payload, pipeline A): required = fields the Silver job needs for a correct row; other fields it reads are typed but may be absent.",
+ "description": "Contract sim-native-v1/walmart/1 (Walmart raw_payload): required = fields the Silver job needs for a correct row; other fields it reads are typed but may be absent.",
  "properties": {
   "buyerId": {
    "type": "string"

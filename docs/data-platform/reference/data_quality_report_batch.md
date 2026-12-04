@@ -218,7 +218,7 @@ belong to the local report. The section below remeasures those four properties *
 
 Measured with Trino on EC2 (catalog `lakehouse` = Iceberg S3) on the loaded 100 GB Amazon tables: Bronze
 `raw_amazon_orders_dp1` (original payload) and Silver `stg_amazon_order_lines_dp2` (split into Order Lines, schema normalized).
-SQL: [`trino/queries/profile_amazon_aws.sql`](../../../trino/queries/profile_amazon_aws.sql); full output:
+SQL: [`scripts/evidence/profile_amazon_aws.sql`](../../../scripts/evidence/profile_amazon_aws.sql); full output:
 [`amazon-data-profile-trino-20261031.txt`](../../evidence/aws/amazon-data-profile-trino-20261031.txt) (ran in 2 minutes 13 seconds).
 Duplicate rates and sizes come from the `run_manifest.json` the generator wrote to S3 directly on EC2
 (`s3://…-raw/order_snapshots/run_manifest.json`, `dataset_version` `38a1f7b3…`).

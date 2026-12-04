@@ -1,4 +1,4 @@
-"""Data contracts for pipeline A (dp1 Bronze → dp2 Silver): subjects `sim-native-v1/*` in contracts/registry.json.
+"""Data contracts of the nightly lakehouse build (dp1 Bronze → dp2 Silver): subjects `sim-native-v1/*` in contracts/registry.json.
 
 The dp1 validate tasks check Bronze before dp2 Silver reads it (diagram: "Check contracts"):
 

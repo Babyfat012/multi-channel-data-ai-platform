@@ -4,9 +4,9 @@ The platform consolidates data from a Seller's five Channels into three layers: 
 Gold. The [deployment diagram](../diagrams/architecture-data.png) shows the containers and data
 flows; the [terminology](terminology.md) defines the layers and business objects.
 
-## Iceberg, MinIO and the REST catalog
+## Iceberg, object storage and the REST catalog
 
-Lakehouse tables use Iceberg with data stored on MinIO; Lakekeeper provides the
+Lakehouse tables use Iceberg with data stored on S3 on AWS (MinIO in the local Compose stack); Lakekeeper provides the
 REST catalog and stores operational metadata in PostgreSQL. Spark handles Batch processing,
 and Trino reads the tables through the catalog. Configuration and the measurements that were run are recorded in
 [Spark](../data-platform/reference/spark.md), [Storage](../data-platform/data_storage.md) and [Trino](../data-platform/reference/trino.md).
@@ -19,29 +19,29 @@ and does not reconstruct states that were never exported.
 
 ## The warehouse is a query-serving copy
 
-Gold Iceberg is the primary output. A job exports a Walmart slice of Gold to the PostgreSQL
-warehouse to measure indexing and to compare data between the two systems with Trino. The current
-evidence covers 1,875,607 Walmart Order Lines; there is no claim that all of Gold for the five
-Channels has been replicated. The index DDL, EXPLAIN and the same-SKU comparison are in
+Gold Iceberg is the primary output. `dp4_warehouse` exports the last 30 days of the five-Channel Gold fact to
+the PostgreSQL warehouse (`warehouse.fact_order_lines_30d_dp2`) for fast per-SKU lookups; the full history
+stays in Iceberg. The export is write-audit-publish: it writes a staging table, reconciles row counts per
+Channel, builds the index, then swaps the table in one transaction, so a failed run leaves the old copy
+serving. The index DDL, EXPLAIN and the same-SKU comparison are in
 [Storage](../data-platform/data_storage.md) and [Extension mechanisms](../data-platform/reference/data_integration.md).
 
 ## Orchestration and governance
 
-Airflow orchestrates DP1 sources → Bronze, DP2 Bronze → Silver/Gold/SCD2 and DP3
-offline features, with Validate after each stage. Connections/Variables are stored
-in Airflow to be shared across DAGs. The jobs currently write tables and then Validate;
-there is no claim that a Write-Audit-Publish branch mechanism has been implemented.
+Airflow's `dp_nightly` runs DP1 sources → Bronze, DP2 Bronze → Silver/Gold, DP4 Gold → warehouse and
+DP3 return labels, with Validate after each stage; Walmart CDC runs beside the chain. Connections/Variables
+are stored in Airflow to be shared across DAGs. Lakehouse jobs write the table and then Validate (Iceberg
+keeps the previous snapshot for rollback); only the warehouse export uses write-audit-publish.
 
-DataHub receives lineage and assertions extracted from successful Validate logs. The
-assertions are currently evidence for the recorded run; publishing after every run
-is not automated yet. See [Airflow](../data-platform/pipeline_orchestration.md) and [DataHub](../data-platform/data_governance.md).
+DataHub receives lineage from the publisher script and, on every run, the result (pass or fail) of each
+Validate task, sent by the Spark operator. See [Airflow](../data-platform/pipeline_orchestration.md) and [DataHub](../data-platform/data_governance.md).
 
 ## Data scope and resources
 
-The Batch manifest records 100,012,790,412 bytes for Amazon, Walmart and SKUs. The
-DP1/DP2/DP3 runs use 10 days of Amazon, the existing Walmart tables and a small source set for the other three
-Channels. Flink has proof of baseline, late arrival, dedup and windows on the
-Stream source, recorded in [Flink](../data-platform/reference/flink.md).
+The Batch manifest records 100,012,790,412 bytes for Amazon, Walmart and SKUs. The local default runs 10 days
+of Amazon; AWS reads the full range (`platform_dp1_amazon_window_days=0`). Flink runs the always-on Bronze
+stream and the 5-minute order counts; the earlier baseline, late-arrival, dedup and window proofs are in
+`flink_jobs/evidence/` and recorded in [Flink](../data-platform/reference/flink.md).
 
 Services are started in groups to fit the RAM and disk of a development machine. Do not
 start the whole Compose stack when you only need to rerun one proof; the commands naming the exact

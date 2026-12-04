@@ -2,7 +2,7 @@
 
 Package H adds metadata triggers, generation retention, retries and post-checks to the
 [acceptance ledger](../evidence.md). Manual compaction already exists
-in the job `spark_jobs/maintenance/compact_amazon_order_snapshots.py`; this document does not reuse those screenshots/measurements as maintenance evidence.
+in the job `spark_jobs/evidence/compact_amazon_order_snapshots.py`; this document does not reuse those screenshots/measurements as maintenance evidence.
 Per [Spark section 5b](spark.md), timing noise was once measured at about 14.5%; the primary metrics
 here are file count, probe candidate files, snapshots, row count and checksum.
 
@@ -192,6 +192,6 @@ The [AWS receipt](../../evidence/aws/data-platform-aws-20261027.json) records pl
 `no_op=true`: only the orphan dry-run inventory; before/after both 180 files, 4,689,957 rows, fingerprint unchanged.
 
 The [maintenance job](../../../spark_jobs/maintenance/maintain_iceberg_tables.py) does not merge across daily partition boundaries.
-A separate optimization run used [partition evolution + rewrite-all](../../../spark_jobs/maintenance/repartition_small_channel.py),
+A separate optimization run used [partition evolution + rewrite-all](../../../spark_jobs/evidence/repartition_small_channel.py),
 180 → 6 files, keeping the fingerprint. [AWS storage](../data_storage.md#on-aws) records the measurements and limitations;
 there is no dedicated before/after screenshot of AWS compaction yet, and the no-op is not called a successful optimization.

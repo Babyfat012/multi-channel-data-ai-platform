@@ -60,7 +60,7 @@ class StreamMessage:
     """A message to send to Kafka.
 
     Attributes:
-        topic: topic Kafka, theo Channel.
+        topic: the Kafka topic, one per Channel.
         key: the Kafka key, the native order id, so an Order's messages go to the same partition.
         dedup_key: the notification id, the key Flink uses to drop duplicates.
         value: JSON content in the Channel's native shape.

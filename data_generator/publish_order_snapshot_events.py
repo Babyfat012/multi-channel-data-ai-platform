@@ -79,18 +79,33 @@ class KafkaSink:
         from confluent_kafka import Producer
 
         self.producer = Producer({"bootstrap.servers": bootstrap_servers, "linger.ms": 50})
+        self.failed = 0
+
+    def _delivered(self, err, _msg) -> None:
+        """Count messages Kafka rejected; the manifest must not claim them as sent."""
+        if err is not None:
+            self.failed += 1
 
     def send(self, msg: StreamMessage) -> None:
         """Produce the message keyed by the native order id so Kafka keeps per-key order.
 
         `poll(0)` serves delivery callbacks without blocking the emit loop.
         """
-        self.producer.produce(msg.topic, key=msg.key.encode(), value=json.dumps(msg.value).encode())
+        self.producer.produce(
+            msg.topic,
+            key=msg.key.encode(),
+            value=json.dumps(msg.value).encode(),
+            on_delivery=self._delivered,
+        )
         self.producer.poll(0)
 
     def close(self) -> None:
-        """Wait for the Producer to flush the remaining batched messages before finishing."""
-        self.producer.flush()
+        """Flush the batched messages; fail if any was not delivered."""
+        unsent = self.producer.flush(60)
+        if unsent or self.failed:
+            raise RuntimeError(
+                f"Kafka: {self.failed} messages failed, {unsent} still queued after 60s"
+            )
 
 
 class StreamStats:

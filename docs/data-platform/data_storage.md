@@ -3,7 +3,7 @@
 This page covers storage optimization in the lakehouse (Iceberg on S3) and the warehouse
 (PostgreSQL).
 
-Code / configuration: [Partition rewrite](../../spark_jobs/maintenance/repartition_small_channel.py), [warehouse export](../../spark_jobs/warehouse/export_order_snapshot_lines.py).
+Code / configuration: [Partition rewrite](../../spark_jobs/evidence/repartition_small_channel.py), [warehouse export](../../spark_jobs/warehouse/export_order_snapshot_lines.py).
 
 The results below are from recorded AWS runs; this page does not claim the services are still running.
 
@@ -15,9 +15,9 @@ and made queries clearly faster, while the data stayed the same.
 **Problem.** The `maintenance_iceberg` DAG run on `bronze.raw_shopee_orders_dp1` was a **no-op** (nothing to do).
 The table is partitioned by day and each day has exactly 1 file of about 2.4 MB. `rewrite_data_files` only merges files
 within each partition, so there was nothing to merge. The root cause is that Channels differ greatly in size: Shopee is the smallest
-but is still partitioned by day like Amazon (gap #16).
+but is still partitioned by day like Amazon.
 
-**Fix.** The job [`repartition_small_channel.py`](../../spark_jobs/maintenance/repartition_small_channel.py) does four
+**Fix.** The job [`repartition_small_channel.py`](../../spark_jobs/evidence/repartition_small_channel.py) does four
 things:
 
 1. Change the partition spec in place on the existing table (partition evolution):
@@ -97,7 +97,7 @@ data lives on S3. The [AWS receipt](../evidence/aws/data-platform-aws-20261027.j
 [Lakehouse](#lakehouse-on-aws-merging-small-files-with-partition-evolution) and
 [Warehouse](#warehouse-on-aws-30-days-five-channels).
 
-**Lakehouse (Shopee).** The [partition evolution job](../../spark_jobs/maintenance/repartition_small_channel.py) changes
+**Lakehouse (Shopee).** The [partition evolution job](../../spark_jobs/evidence/repartition_small_channel.py) changes
 the partitioning from daily to monthly and then rewrites everything (rewrite-all). The file count drops from 180 to 6; the table still has 4,689,957
 rows and the fingerprint `-2551885948954549477803` is unchanged. The median of three `count(*)` runs drops from 1.040 s to
 0.286 s; the 30-day filter drops from 7.943 s to 0.968 s. These numbers come from the receipt; AWS screenshots taken separately before/after
@@ -166,8 +166,8 @@ These measurements were made in October 2026, before the 2026-10-27 AWS load. Co
 ## Data Storage — Iceberg compaction
 
 This section records real-run evidence for `rewrite_data_files`
-on the full-period Amazon Bronze table. Measurement and run code: `spark_jobs/maintenance/inspect_iceberg_storage.py`
-and `spark_jobs/maintenance/compact_amazon_order_snapshots.py`. The corresponding API docs are
+on the full-period Amazon Bronze table. Measurement and run code: `spark_jobs/evidence/inspect_iceberg_storage.py`
+and `spark_jobs/evidence/compact_amazon_order_snapshots.py`. The corresponding API docs are
 [Apache Iceberg 1.11 Spark procedures](https://iceberg.apache.org/docs/1.11.0/spark-procedures/)
 and the [metadata table `.files`](https://iceberg.apache.org/docs/1.11.0/spark-queries/).
 

@@ -1,5 +1,5 @@
 {
- "description": "Contract sim-native-v1/shopify/1 (Shopify order, pipeline A): required = fields the Silver job needs for a correct row; other fields it reads are typed but may be absent.",
+ "description": "Contract sim-native-v1/shopify/1 (Shopify order): required = fields the Silver job needs for a correct row; other fields it reads are typed but may be absent.",
  "properties": {
   "order": {
    "properties": {

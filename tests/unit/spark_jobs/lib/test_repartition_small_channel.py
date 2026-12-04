@@ -7,7 +7,7 @@ import pytest
 
 spec = importlib.util.spec_from_file_location(
     "repartition",
-    Path(__file__).resolve().parents[4] / "spark_jobs/maintenance/repartition_small_channel.py",
+    Path(__file__).resolve().parents[4] / "spark_jobs/evidence/repartition_small_channel.py",
 )
 job = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(job)

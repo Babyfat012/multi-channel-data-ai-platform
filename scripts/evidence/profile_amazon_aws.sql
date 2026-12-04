@@ -1,5 +1,5 @@
 -- Profile Amazon data characteristics on AWS (Trino EC2, lakehouse catalog): schema evolution, skew, cardinality, duplicates.
--- Run: docker compose --profile query exec -T trino trino --output-format ALIGNED < trino/queries/profile_amazon_aws.sql
+-- Run: docker compose --profile query exec -T trino trino --output-format ALIGNED < scripts/evidence/profile_amazon_aws.sql
 -- 1. Amazon schema evolution: JSON payload keys before (day 98) and after (day 101) the API change
 SELECT export_date, arbitrary(array_join(array_sort(map_keys(CAST(json_parse(payload) AS map(varchar, json)))), ', ')) AS payload_keys
 FROM lakehouse.bronze.raw_amazon_orders_dp1

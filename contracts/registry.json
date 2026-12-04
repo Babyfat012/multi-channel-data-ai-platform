@@ -1,5 +1,5 @@
 {
-  "description": "Pipeline A (dp1 Bronze) source contracts: native Channel exports (sim-native-v1).",
+  "description": "Nightly lakehouse build (dp1 Bronze) source contracts: native Channel exports (sim-native-v1).",
   "subjects": {
     "sim-native-v1/amazon": {
       "compatibility": "NONE",
@@ -19,7 +19,7 @@
           "identity_path": "$.orderId"
         }
       ],
-      "comment": "Pipeline A (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks. The two Amazon shapes have separate Silver parsers (build_amazon_order_snapshots.split_by_form). amazon/1 = Amazon Orders API v0, amazon/2 = Orders API 2026-01-01."
+      "comment": "Nightly lakehouse build (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks. The two Amazon shapes have separate Silver parsers (build_amazon_order_snapshots.split_by_form). amazon/1 = Amazon Orders API v0, amazon/2 = Orders API 2026-01-01."
     },
     "sim-native-v1/walmart": {
       "compatibility": "BACKWARD",
@@ -32,7 +32,7 @@
           "identity_path": "$.purchaseOrderId"
         }
       ],
-      "comment": "Pipeline A (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks."
+      "comment": "Nightly lakehouse build (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks."
     },
     "sim-native-v1/shopee": {
       "compatibility": "BACKWARD",
@@ -45,7 +45,7 @@
           "identity_path": "$.response.order_list[0].order_sn"
         }
       ],
-      "comment": "Pipeline A (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks."
+      "comment": "Nightly lakehouse build (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks."
     },
     "sim-native-v1/shopify": {
       "compatibility": "BACKWARD",
@@ -58,7 +58,7 @@
           "identity_path": "$.order.id"
         }
       ],
-      "comment": "Pipeline A (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks."
+      "comment": "Nightly lakehouse build (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks."
     },
     "sim-native-v1/tiktok_shop": {
       "compatibility": "BACKWARD",
@@ -71,7 +71,7 @@
           "identity_path": "$.data.orders[0].id"
         }
       ],
-      "comment": "Pipeline A (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks."
+      "comment": "Nightly lakehouse build (dp1 → dp2) snapshot exports; checked on Bronze by the dp1 validate tasks."
     }
   }
 }

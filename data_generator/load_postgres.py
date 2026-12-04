@@ -8,7 +8,7 @@ directory or MinIO), and this module puts them into tables:
 
 `walmart.orders` deliberately has no primary key: overlapping exports create duplicates by
 `purchase_order_id`, and deduplication belongs to the downstream pipeline (Spark), not the
-source system. The `export_date` column comes from the directory name, so DP1 can pull day by day.
+source system. The `export_date` column comes from the directory name.
 
 Each run truncates the tables and reloads them in one transaction, so rerunning
 any number of times gives the same result. Data goes in with `COPY`, much faster than
@@ -19,8 +19,7 @@ row-by-row `INSERT`.
   * Cheap trial runs. The real source is 13 GB / 180 days; 20 evenly spread days are only ~1.4 GB. The
     PostgreSQL volume sits on the same `/` partition as the source files, so loading the whole range uses
     the space twice on an already tight partition.
-  * Airflow (DP1) will need to pull day by day anyway — the `export_date` column already exists for
-    that. So this is required work, not a stopgap for one trial run.
+  * Later days arrive through `--append-day`, which Debezium streams to Bronze as CDC changes.
 
 `seller.skus` is not split by day, so this flag does not apply to it; see `filter_to_sample_days`.
 """

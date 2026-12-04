@@ -507,9 +507,6 @@ class BatchRun:
                 },
             },
             "drift": {"prime_day": self._prime_day_summary()},
-            "not_rendered_yet": sorted(
-                {s.channel for s in STOREFRONTS.values()} - set(self.renderers)
-            ),
             "placement_kinds": {
                 PRIMARY: "primary copy",
                 "identical_copy": "identical duplicate",

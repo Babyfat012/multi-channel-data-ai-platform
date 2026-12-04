@@ -1,7 +1,7 @@
 """Merge the five Silver tables into a Gold fact at the grain of one product in an Order.
 
 Carries only information observed from the Channel. Return labels and the real delivered_at
-stay outside the fact; DP3 will use a separate ground-truth bridge.
+stay outside the fact; dp3_return_labels joins them through the ground-truth key ledger.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
 from spark_jobs.lib.iceberg_session import CATALOG, build_spark
-from spark_jobs.lib.order_version_key import amazon_order_version_key
 
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 MONEY = "decimal(14,2)"
@@ -121,7 +120,7 @@ def parse_args(argv: list[str] | None = None):
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Union normalized Channel rows, deduplicate keys, and write the Gold fact."""
+    """Union the normalized Channel rows, add order_line_key, and write the Gold fact."""
     args = parse_args(argv)
     run_id = args.run_id or str(uuid.uuid4())
     spark = build_spark("gold-order-lines", shuffle_partitions=32)
@@ -143,13 +142,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         fact = (
             all_lines.withColumn("order_line_key", F.sha2(F.to_json(identity), 256))
-            .withColumn(
-                "amazon_order_version_key",
-                F.when(
-                    F.col("channel") == "amazon",
-                    amazon_order_version_key(F.col("channel_order_id"), F.col("last_updated_time")),
-                ).otherwise(null("string")),
-            )
             .withColumn("gold_created_at", F.current_timestamp())
             .withColumn("run_id", F.lit(run_id))
         )

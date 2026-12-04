@@ -16,8 +16,7 @@ AMAZON_BRONZE = "{{ var.value.platform_dp2_amazon_bronze_table }}"
 WALMART_BRONZE = "{{ var.value.platform_dp2_walmart_bronze_table }}"
 AMAZON_SILVER = "{{ var.value.platform_dp2_amazon_silver_table }}"
 WALMART_SILVER = "{{ var.value.platform_dp2_walmart_silver_table }}"
-GOLD_TABLE = "{{ var.value.platform_dp2_gold_table }}"
-AMAZON_DIM = "{{ var.value.platform_dp2_amazon_dim_table }}"
+GOLD_TABLE = "{{ var.value.platform_gold_fact_table }}"
 with DAG(
     dag_id="dp2_silver",
     description="Bronze 5 Channels -> Silver Order Line; check the output of each Channel",
@@ -167,33 +166,4 @@ with DAG(
         packages=PACKAGES,
         driver_memory="600m",
     )
-    build_dim = SparkSubmitOperator(
-        task_id="build_amazon_order_dim",
-        application="/opt/spark_jobs/gold/build_amazon_order_status_scd2.py",
-        application_args=[
-            "--source-table",
-            AMAZON_BRONZE,
-            "--table",
-            AMAZON_DIM,
-            "--run-id",
-            RUN_ID,
-        ],
-        conn_id="spark_default",
-        packages=PACKAGES,
-        driver_memory="600m",
-        executor_memory="1536m",
-        executor_cores=1,
-        conf={"spark.sql.adaptive.advisoryPartitionSizeInBytes": "64m"},
-    )
-    validate_dim = SparkSubmitOperator(
-        task_id="validate_amazon_order_dim",
-        application="/opt/spark_jobs/gold/validate_amazon_order_status_scd2.py",
-        application_args=["--table", AMAZON_DIM, "--fact-table", GOLD_TABLE, "--run-id", RUN_ID],
-        conn_id="spark_default",
-        packages=PACKAGES,
-        driver_memory="600m",
-        executor_memory="1536m",
-        executor_cores=1,
-        conf={"spark.sql.adaptive.advisoryPartitionSizeInBytes": "64m"},
-    )
-    previous >> build_gold >> build_dim >> validate_dim >> validate_gold
+    previous >> build_gold >> validate_gold

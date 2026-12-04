@@ -109,10 +109,9 @@ arriving late never overwrites. `export_date` / `source_file` stay those of the 
 content). Code: `spark_jobs/lib/order_events.py`.
 
 - Events carry no products, so an Order seen **only in events** (created after the last export) gets no Silver line
-  until the next export. The Amazon SCD2 dim still records its versions.
-- The Amazon SCD2 dim reads the events too (`first_observed_export_date` = day Flink wrote the event), so the Gold
-  `amazon_order_version_key` of an event-updated line always finds its version.
-- While an event table does not exist yet (Flink not deployed), the jobs log a warning and use batch status only.
+  until the next export.
+- If an event table does not exist (the always-on Flink job was never deployed), the Silver job fails instead of
+  silently using batch status.
 - Status text differs from the batch: Amazon notifications keep the v0 spelling (`Shipped`), TikTok webhooks write
   `CANCEL` (batch: `CANCELLED`); see `AMAZON_EVENT_STATUS` / `TIKTOK_WEBHOOK_STATUS`.
 

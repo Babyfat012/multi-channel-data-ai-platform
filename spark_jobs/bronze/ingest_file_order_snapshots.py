@@ -22,7 +22,7 @@ IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse the Channel, source path and target Bronze table."""
-    parser = argparse.ArgumentParser(description="Bronze JSONL for the three new Channels")
+    parser = argparse.ArgumentParser(description="Bronze JSONL for the three file-export Channels")
     parser.add_argument("--channel", choices=CHANNELS, required=True)
     parser.add_argument(
         "--source-root",

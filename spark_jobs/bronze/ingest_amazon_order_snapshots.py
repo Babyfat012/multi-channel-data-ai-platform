@@ -17,7 +17,6 @@ Run:
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import time
 import uuid
@@ -26,7 +25,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from spark_jobs.lib.day_selection import pick_sample_days, pick_window_days
-from spark_jobs.lib.iceberg_session import catalog_conf
+from spark_jobs.lib.iceberg_session import build_spark
 
 # Read-only mount; below it is export_date=YYYY-MM-DD/part-*.jsonl.
 AMAZON_ROOT = "/data/raw/source-exports/channel=amazon/dataset=orders"
@@ -93,53 +92,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-# Limitation: largely duplicates `lib/iceberg_session.build_spark`, kept separate because it needs the AQE flag and event log
-# (set before the session is created) and because the measurements in docs/data-platform/reference/spark.md are tied to this config.
-# Merge when Bronze v1 is re-measured.
-def build_spark(aqe: str, shuffle_partitions: int, app_name: str) -> SparkSession:
-    """SparkSession wired to the Iceberg catalog on Lakekeeper, data on MinIO or real S3."""
-    if os.environ.get("PLATFORM_STORAGE") == "s3":
-        # AWS: reuse the shared S3 catalog config (EC2 IAM role), only adding this job's AQE/shuffle flags.
-        builder = SparkSession.builder.appName(app_name)
-        for key, value in catalog_conf(os.environ).items():
-            builder = builder.config(key, value)
-        return (
-            builder.config("spark.sql.adaptive.enabled", "true" if aqe == "on" else "false")
-            .config("spark.sql.shuffle.partitions", str(shuffle_partitions))
-            .getOrCreate()
-        )
-    minio_endpoint = os.environ.get("MINIO_INTERNAL_ENDPOINT", "http://minio:9000")
-    warehouse = os.environ.get("WAREHOUSE_NAME", "platform")
-    catalog_uri = os.environ.get("LAKEKEEPER_CATALOG_URI", "http://lakekeeper:8181/catalog")
-
-    builder = (
-        SparkSession.builder.appName(app_name)
-        .config(
-            "spark.sql.extensions",
-            "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions",
-        )
-        .config(f"spark.sql.catalog.{CATALOG}", "org.apache.iceberg.spark.SparkCatalog")
-        .config(f"spark.sql.catalog.{CATALOG}.type", "rest")
-        .config(f"spark.sql.catalog.{CATALOG}.uri", catalog_uri)
-        .config(f"spark.sql.catalog.{CATALOG}.warehouse", warehouse)
-        .config(
-            f"spark.sql.catalog.{CATALOG}.io-impl",
-            "org.apache.iceberg.aws.s3.S3FileIO",
-        )
-        .config(f"spark.sql.catalog.{CATALOG}.s3.endpoint", minio_endpoint)
-        .config(f"spark.sql.catalog.{CATALOG}.s3.path-style-access", "true")
-        .config(f"spark.sql.catalog.{CATALOG}.s3.region", "local-01")
-        # JSON repeats key names a lot, so zstd compresses better than snappy.
-        .config("spark.sql.iceberg.compression-codec", "zstd")
-        # Event log for review on the History Server after the job finishes.
-        .config("spark.eventLog.enabled", "true")
-        .config("spark.eventLog.dir", "file:///spark-events")
-        .config("spark.sql.adaptive.enabled", "true" if aqe == "on" else "false")
-        .config("spark.sql.shuffle.partitions", str(shuffle_partitions))
-    )
-    return builder.getOrCreate()
-
-
 def list_export_days(spark: SparkSession, source: str) -> list[str]:
     """List the `export_date` values that actually exist under `source` (works both locally and on s3a://)."""
     jvm = spark.sparkContext._jvm
@@ -191,7 +143,9 @@ def main(argv: list[str] | None = None) -> int:
     run_id = args.run_id or str(uuid.uuid4())
     app_name = f"bronze-amazon-aqe-{args.aqe}-{args.table}"
 
-    spark = build_spark(args.aqe, args.shuffle_partitions, app_name)
+    spark = build_spark(app_name, args.shuffle_partitions)
+    # A runtime SQL conf: set after the session exists, before the first query.
+    spark.conf.set("spark.sql.adaptive.enabled", args.aqe == "on")
     try:
         all_days = list_export_days(spark, args.source)
         if not all_days:

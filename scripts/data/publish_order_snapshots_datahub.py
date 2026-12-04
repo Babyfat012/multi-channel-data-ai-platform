@@ -16,8 +16,6 @@ BRONZE = {c: f"lakehouse.bronze.raw_{c}_orders_dp1" for c in CHANNELS} | {
 }
 SILVER = {c: f"lakehouse.silver.stg_{c}_order_lines_dp2" for c in CHANNELS}
 FACT = "lakehouse.gold.fact_order_lines_dp2"
-DIM = "lakehouse.gold.dim_amazon_order_dp2"
-FEATURE = "lakehouse.gold.feat_order_line_return_dp3"
 LABELS = "lakehouse.gold.fact_return_labels_dp3"
 # Flink (lakehouse-bronze-streams) writes walmart_order_changes (with source_epoch); dp_nightly gates on it.
 CDC = "lakehouse.bronze.walmart_order_changes"
@@ -27,8 +25,6 @@ DATASETS = (
     *BRONZE.values(),
     *SILVER.values(),
     FACT,
-    DIM,
-    FEATURE,
     LABELS,
     CDC,
     WAREHOUSE,
@@ -73,8 +69,6 @@ def job_map(
         dp2[f"ingest_{channel}_silver"] = ([BRONZE[channel]], [SILVER[channel]])
         dp2[f"validate_{channel}_silver"] = ([SILVER[channel]], [])
     dp2["build_gold_order_lines"] = (list(SILVER.values()), [FACT])
-    dp2["build_amazon_order_dim"] = ([BRONZE["amazon"]], [DIM])
-    dp2["validate_amazon_order_dim"] = ([DIM, FACT], [])
     dp2["validate_gold_order_lines"] = ([FACT], [])
     jobs = {
         "dp1_bronze": dp1,
@@ -84,10 +78,6 @@ def job_map(
             "apply_walmart_changes": ([CDC], [BRONZE["walmart"]]),
         },
         "dp2_silver": dp2,
-        "dp3_features": {
-            "build_return_features": ([FACT], [FEATURE]),
-            "validate_return_features": ([FEATURE], []),
-        },
         "dp3_return_labels": {
             "build_and_validate_return_labels": ([FACT], [LABELS]),
         },

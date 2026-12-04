@@ -96,7 +96,7 @@ def main() -> None:
         choices=(
             "dp1_bronze",
             "dp2_silver",
-            "dp3_features",
+            "dp4_warehouse",
             "dp3_return_labels",
             "platform_runtime_config_check",
         ),

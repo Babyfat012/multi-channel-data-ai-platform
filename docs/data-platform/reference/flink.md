@@ -13,10 +13,10 @@ and the [Kafka Table connector](https://nightlies.apache.org/flink/flink-docs-re
 
 | Job | Source | Mechanism | File sink |
 |---|---|---|---|
-| `flink_jobs/order_snapshots/baseline.sql` | Amazon notification | bounded read, keeps ID and EventTime | `out/flink/baseline-amazon` |
-| `flink_jobs/order_snapshots/late_arrival.sql` | Amazon notification | EventTime watermark one hour late; `CURRENT_WATERMARK` separates late messages | `out/flink/late-amazon-1ms` |
-| `flink_jobs/order_snapshots/dedup_webhooks.sql` | TikTok webhook | `ROW_NUMBER` by notification ID, keeps the first; Flink maintains keyed state | `out/flink/unique-tiktok` |
-| `flink_jobs/order_snapshots/windows.sql` | New TikTok Orders | 5-minute tumbling and 5-minute sliding with a 1-minute step | `out/flink/tiktok-*` |
+| `flink_jobs/evidence/baseline.sql` | Amazon notification | bounded read, keeps ID and EventTime | `out/flink/baseline-amazon` |
+| `flink_jobs/evidence/late_arrival.sql` | Amazon notification | EventTime watermark one hour late; `CURRENT_WATERMARK` separates late messages | `out/flink/late-amazon-1ms` |
+| `flink_jobs/evidence/dedup_webhooks.sql` | TikTok webhook | `ROW_NUMBER` by notification ID, keeps the first; Flink maintains keyed state | `out/flink/unique-tiktok` |
+| `flink_jobs/evidence/windows.sql` | New TikTok Orders | 5-minute tumbling and 5-minute sliding with a 1-minute step | `out/flink/tiktok-*` |
 
 `CURRENT_WATERMARK` returns the watermark at the operator and can be null before the source
 emits its first watermark; the late job's condition only selects messages that have a watermark and
@@ -46,7 +46,7 @@ and [watermark SQL](https://nightlies.apache.org/flink/flink-docs-release-1.20/d
 
 ## Catching late messages with a watermark
 
-`flink_jobs/order_snapshots/late_arrival.sql` assigns the watermark `event_ts - INTERVAL '1' HOUR`:
+`flink_jobs/evidence/late_arrival.sql` assigns the watermark `event_ts - INTERVAL '1' HOUR`:
 Flink treats a message as late when its event time is already before the current
 watermark. The condition `event_ts <= CURRENT_WATERMARK(event_ts)` keeps exactly the
 messages the watermark has passed (more than one hour behind the watermark), then writes them separately to
@@ -62,7 +62,7 @@ The run replayed exactly the batch of 399,410 notifications; job
 
 ## Tumbling and sliding windows
 
-`flink_jobs/order_snapshots/windows.sql` declares two windows on the same stream of new Orders
+`flink_jobs/evidence/windows.sql` declares two windows on the same stream of new Orders
 (`new_orders`, filtered on `order_status = 'UNPAID'`): a 5-minute tumbling window and a 5-minute hopping window
 with a 1-minute step. Both read the `window_start`/`window_end` produced by the window function
 and then `GROUP BY` them:
@@ -102,7 +102,7 @@ env -u POSTGRES_PASSWORD docker compose --profile flink --profile stream up -d k
 Run each script from the JobManager container, for example:
 
 ```bash
-env -u POSTGRES_PASSWORD docker compose --profile flink exec -T flink-jobmanager ./bin/sql-client.sh -f /opt/flink/jobs/order_snapshots/baseline.sql
+env -u POSTGRES_PASSWORD docker compose --profile flink exec -T flink-jobmanager ./bin/sql-client.sh -f /opt/flink/jobs/evidence/baseline.sql
 ```
 
 Each job's output is written to `out/flink`; the baseline Flink UI screenshot is stored in
@@ -117,7 +117,7 @@ job `baseline_amazon` in state `FINISHED`. The file
 ## Keyed state evidence for TikTok dedup
 
 The same dedup was rerun with
-`flink_jobs/order_snapshots/dedup_state_proof.sql`, writing to a separate sink
+`flink_jobs/evidence/dedup_state_proof.sql`, writing to a separate sink
 `out/flink/unique-tiktok-state-proof/` to keep the old run. Job ID
 `a1ee19976c64cee653614ffdbef6aafe` finished after 2.531 seconds. The Flink REST API
 returns an execution plan with the operator
@@ -144,10 +144,10 @@ The Completed Jobs screenshot shows baseline, late, dedup, state proof and windo
 
 | Step / code | Problem and handling | AWS figures from the manifest |
 |---|---|---|
-| [Baseline](../../../flink_jobs/order_snapshots/baseline.sql) | Bounded Amazon read, late messages not separated | 399,410 rows, job `ffd9de8a94c5bf67179482bfe03d3b59` |
-| [Late arrival](../../../flink_jobs/order_snapshots/late_arrival.sql) | Event-time watermark 1 hour late; filter `event_ts <= CURRENT_WATERMARK(event_ts)` to a separate sink | 10,166 rows, job `b172bcf2510b47e1cbcd532f3078a82d` |
-| [Dedup](../../../flink_jobs/order_snapshots/dedup_webhooks.sql), [state proof](../../../flink_jobs/order_snapshots/dedup_state_proof.sql) | Duplicate TikTok IDs; `ROW_NUMBER` keeps the first, the HASH edge routes the same ID to the keyed Deduplicate | 93,554 in → 92,157 out, 1,397 dropped; state-proof job `f5b642f64b133e28ec0f57021f1eab22` |
-| [Window SQL](../../../flink_jobs/order_snapshots/windows.sql) | Count new Orders with a 5-minute tumbling window and a 5-minute HOP sliding by 1 minute | 7,555 / 37,870 windows, job `dad323a91493cdf365c5a3d3d4dd0adf` |
+| [Baseline](../../../flink_jobs/evidence/baseline.sql) | Bounded Amazon read, late messages not separated | 399,410 rows, job `ffd9de8a94c5bf67179482bfe03d3b59` |
+| [Late arrival](../../../flink_jobs/evidence/late_arrival.sql) | Event-time watermark 1 hour late; filter `event_ts <= CURRENT_WATERMARK(event_ts)` to a separate sink | 10,166 rows, job `b172bcf2510b47e1cbcd532f3078a82d` |
+| [Dedup](../../../flink_jobs/evidence/dedup_webhooks.sql), [state proof](../../../flink_jobs/evidence/dedup_state_proof.sql) | Duplicate TikTok IDs; `ROW_NUMBER` keeps the first, the HASH edge routes the same ID to the keyed Deduplicate | 93,554 in → 92,157 out, 1,397 dropped; state-proof job `f5b642f64b133e28ec0f57021f1eab22` |
+| [Window SQL](../../../flink_jobs/evidence/windows.sql) | Count new Orders with a 5-minute tumbling window and a 5-minute HOP sliding by 1 minute | 7,555 / 37,870 windows, job `dad323a91493cdf365c5a3d3d4dd0adf` |
 
 ![Flink 1.20.3 Completed Jobs: Amazon baseline, Amazon late, two dedup jobs and the window job, all FINISHED](../../evidence/aws/flink-completed-jobs-20261028.png)
 

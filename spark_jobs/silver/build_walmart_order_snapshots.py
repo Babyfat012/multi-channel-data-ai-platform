@@ -1,4 +1,4 @@
-"""Silver: `bronze.raw_walmart_orders` -> `silver.stg_walmart_order_lines`.
+"""Silver: `bronze.walmart_orders` (current orders rebuilt from CDC) -> `silver.stg_walmart_order_lines_dp2`.
 
 A separate table, not merged with Amazon: the two Channels have different dedup keys. Merging Channels is Gold's job.
 Unlike Amazon: one schema shape, times are epoch milliseconds, and there is a `Delivered` status.
@@ -9,8 +9,6 @@ Design: `docs/data-platform/reference/silver.md`.
 
 Run:
     spark-submit ... silver/build_walmart_order_snapshots.py
-    spark-submit ... silver/build_walmart_order_snapshots.py \
-        --source-table raw_walmart_orders_smoke --table stg_walmart_order_lines_smoke
 """
 
 from __future__ import annotations
@@ -199,12 +197,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Silver: Walmart Order Line")
     p.add_argument(
         "--source-table",
-        default="raw_walmart_orders",
+        default="walmart_orders",
         help="source Bronze table, in the `bronze` namespace.",
     )
     p.add_argument(
         "--table",
-        default="stg_walmart_order_lines",
+        default="stg_walmart_order_lines_dp2",
         help="target Silver table, in the `silver` namespace.",
     )
     p.add_argument(

@@ -125,5 +125,5 @@ _Avoid_: Order cancellation list, products recommended to buyers, loss probabili
 | DP1 | `dp1_bronze` | Check contracts → Load Bronze (B6), four file Channels |
 | DP1 Walmart | `dp1_walmart_cdc` | Walmart CDC: Check every change is in Bronze → Apply changes → current orders (S6) |
 | DP2 | `dp2_silver` | Silver: parse per schema version → explode + normalize → dedup (B7); Gold: unify 5 channels → Check Gold (B8) |
-| DP3 | `dp3_features`, `dp3_return_labels` | Offline features at order time and the return label set, both read from the Gold fact |
+| DP3 | `dp3_return_labels` | The return label set, joined to the Gold fact (no box in the diagram) |
 | DP4 | `dp4_warehouse` | Export to warehouse (B10) |

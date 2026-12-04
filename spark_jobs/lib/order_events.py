@@ -14,12 +14,12 @@ from pyspark.sql import functions as F
 from spark_jobs.lib.iceberg_session import CATALOG
 
 
-def load_events(spark: SparkSession, table: str, status_map: dict[str, str]) -> DataFrame | None:
-    """Read `bronze.<table>` with the canonical status, or None while Flink has not created it yet."""
+def load_events(spark: SparkSession, table: str, status_map: dict[str, str]) -> DataFrame:
+    """Read `bronze.<table>` with the canonical status; fail if the always-on Flink job never created it."""
     name = f"{CATALOG}.bronze.{table}"
     if not spark.catalog.tableExists(name):
-        print(f"WARNING: {name} does not exist; using batch status only")
-        return None
+        # Silently falling back to batch status would hide a broken stream behind stale statuses.
+        raise RuntimeError(f"{name} does not exist: start the Flink Bronze stream job first")
     pairs = [F.lit(x) for kv in status_map.items() for x in kv]
     return spark.table(name).select(
         "order_id",
@@ -32,10 +32,8 @@ def load_events(spark: SparkSession, table: str, status_map: dict[str, str]) -> 
     )
 
 
-def overlay_latest_status(lines: DataFrame, events: DataFrame | None) -> DataFrame:
+def overlay_latest_status(lines: DataFrame, events: DataFrame) -> DataFrame:
     """Replace order_status, channel_status, last_updated_time with the latest newer event of the order."""
-    if events is None:
-        return lines
     newest = Window.partitionBy("order_id").orderBy(
         F.col("event_time").desc(), F.col("kafka_partition").desc(), F.col("kafka_offset").desc()
     )

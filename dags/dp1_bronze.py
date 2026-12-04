@@ -1,7 +1,7 @@
 """DP1: load the four file Channels into Bronze, validating each source before moving on.
 
 Walmart is not here: its orders reach Bronze through CDC (dags/dp1_walmart_cdc.py), never by reading its database.
-Manually triggered on the `_dp1` trial tables, one Spark task at a time to fit laptop RAM.
+Triggered by dp_nightly (or by hand); one Spark task at a time to fit the Airflow container's RAM.
 """
 
 from __future__ import annotations
@@ -9,19 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from airflow import DAG
-from platform_spark_operator import PlatformSparkSubmitOperator
-
-
-class Dp1SparkSubmitOperator(PlatformSparkSubmitOperator):
-    """DP1 tasks need only Iceberg credentials: every source here is a file export."""
-
-    def __init__(self, **kwargs):
-        """Select the runtime connection group required by DP1 jobs."""
-        kwargs.setdefault("runtime_groups", ("iceberg",))
-        super().__init__(**kwargs)
-
-
-SparkSubmitOperator = Dp1SparkSubmitOperator
+from platform_spark_operator import PlatformSparkSubmitOperator as SparkSubmitOperator
 
 PACKAGES = "{{ var.value.platform_spark_packages }}"
 RUN_ID = "{{ run_id }}"

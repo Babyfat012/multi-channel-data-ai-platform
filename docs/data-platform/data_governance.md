@@ -44,6 +44,8 @@ Pipeline code and the role of each task: [Airflow AWS](pipeline_orchestration.md
 
 ### DP3: features
 
+> **History.** `dp3_features` and its table `feat_order_line_return_dp3` were removed in the Phase 1 review (2026-12): no job read the table. These screenshots record the earlier run.
+
 ![DataHub: fact_order_lines to build_return_features, feat_order_line_return and then validate_return_features](../evidence/aws/datahub/dp3-lineage.png)
 
 ![DataHub Quality feat_order_line_return_dp3: assertion dp3_features.validate_return_features with a green check](../evidence/aws/datahub/dp3-validation.png)
@@ -90,7 +92,7 @@ Limitations:
 
 The runs in [Evidence scope](#evidence-scope) and [Rerun evidence](#rerun-evidence) are dated 2026-10-13 to 2026-10-18 and use a smaller data scope than [On AWS](#on-aws): Amazon 10-day window (5,827,514 Orders), 10,194,358 Order Lines in Gold. Screenshots and numbers are kept as recorded; the full-scale figures (108,248,563 / 227,200,303) are in [On AWS](#on-aws).
 
-## DataHub — lineage and data validation of DP1/DP2/DP3
+## DataHub — lineage and data validation of DP1–DP4
 
 ## Check results per run (since 2026-11)
 
@@ -157,6 +159,8 @@ The screenshots were taken from the `Lineage` and `Quality` tabs of the real UI.
 
 ### DP3
 
+> **History.** `dp3_features` and its table `feat_order_line_return_dp3` were removed in the Phase 1 review (2026-12): no job read the table. These screenshots record the earlier run.
+
 ![Gold fact to features in DataHub Lineage](../images/datahub/dp3-lineage.png)
 
 ![DP3 assertion showing Passing in DataHub Quality](../images/datahub/dp3-validation.png)
@@ -183,8 +187,8 @@ The new manifest is [`datahub-validation-v2.json`](../evidence/datahub-validatio
 created with `--run` and `--cdc-table`; each check records `log_format` (`v1`, `cdc-v2`,
 `feature-v2`). The old manifest [`datahub-validation.json`](../evidence/datahub-validation.json)
 is unchanged. Checks on v2 tables have their own assertion URN (suffix `-v2`), so the
-results of the v1 CDC table remain separate history; the v1 table is marked as legacy in
-the dataset description.
+results of the v1 CDC table remain separate history. The publisher no longer registers either old
+CDC table; their datasets stay on that DataHub instance until deleted by hand.
 
 The Quality screenshots only show `1 Passing`, not the `run_id`. So the assertion results
 were read directly from DataHub's GraphQL and saved in

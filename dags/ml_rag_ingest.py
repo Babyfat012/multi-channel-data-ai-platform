@@ -5,6 +5,7 @@ Each task calls one step of `rag/pipeline.py` inside feast-venv; credentials com
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 from datetime import datetime, timezone
@@ -15,6 +16,8 @@ from airflow.hooks.base import BaseHook
 from airflow.models import Variable
 from airflow.operators.python import PythonOperator
 from platform_runtime import resolve_rag_env
+
+log = logging.getLogger(__name__)
 
 PYTHON = "/home/airflow/feast-venv/bin/python"
 RECEIPTS = "/opt/airflow/receipts/rag/{{ run_id }}"
@@ -54,7 +57,7 @@ def run_step(step, receipt_dir=None, run_id=None, **_):
             )
         args += ["--datahub", server]
     result = subprocess.run(args, env=env, capture_output=True, text=True, check=False)
-    print(result.stdout, result.stderr, sep="\n")
+    log.info("%s\n%s", result.stdout, result.stderr)
     result.check_returncode()
 
 

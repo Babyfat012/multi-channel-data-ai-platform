@@ -32,7 +32,7 @@ are read:
 - Bronze `raw_amazon_orders_dp1`: the raw payload.
 - Silver `stg_amazon_order_lines_dp2`: split into individual Order Lines (product rows in an order) with a normalized schema.
 
-SQL: [`trino/queries/profile_amazon_aws.sql`](../../trino/queries/profile_amazon_aws.sql). Full output:
+SQL: [`scripts/evidence/profile_amazon_aws.sql`](../../scripts/evidence/profile_amazon_aws.sql). Full output:
 [`amazon-data-profile-trino-20261031.txt`](../evidence/aws/amazon-data-profile-trino-20261031.txt) (total run time 2 minutes
 13 seconds). The duplicate rate and sizes come from `run_manifest.json`, the file the generator writes to S3 while running on EC2
 (`s3://…-raw/order_snapshots/run_manifest.json`, `dataset_version` `38a1f7b3…`).

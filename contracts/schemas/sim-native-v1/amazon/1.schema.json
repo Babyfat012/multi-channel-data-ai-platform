@@ -1,5 +1,5 @@
 {
- "description": "Contract sim-native-v1/amazon/1 (Amazon v0 (PascalCase), pipeline A): required = fields the Silver job needs for a correct row; other fields it reads are typed but may be absent.",
+ "description": "Contract sim-native-v1/amazon/1 (Amazon v0 (PascalCase)): required = fields the Silver job needs for a correct row; other fields it reads are typed but may be absent.",
  "properties": {
   "AmazonOrderId": {
    "type": "string"

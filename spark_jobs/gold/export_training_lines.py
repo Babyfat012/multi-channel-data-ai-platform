@@ -1,4 +1,4 @@
-"""Gold A → Parquet training set: labeled Order Lines (known before the cutoff) + attributes at Order time.
+"""Gold → Parquet training set: labeled Order Lines (known before the cutoff) + attributes at Order time.
 
 This is the "entity dataframe" for Feast: KFP adds SKU features with a PIT join at `event_timestamp`
 (= Order time). Labels come from `fact_return_labels_dp3` (five Channels); only labels with

@@ -16,6 +16,13 @@ Goal: a newcomer who opens a file can read it without wading through an essay.
 - **Comments**: explain *why*, do not repeat *what the code does*.
 - One file uses one language (English).
 
+## Output: print or logging
+
+- **Spark jobs and CLIs** (`spark_jobs/`, `data_generator/`, `scripts/`): `print`. Their stdout is the
+  spark-submit / container log, and the Airflow operator reads the `DATAHUB_ASSERTION` lines from it.
+- **Code that runs inside Airflow** (`dags/`): `logging.getLogger(__name__)`, so lines carry the task's
+  level and timestamp in the task log.
+
 Do not put in code:
 
 - Line numbers in other files (`walmart.py:103`) or doc section numbers: they go stale as soon as the other file changes.

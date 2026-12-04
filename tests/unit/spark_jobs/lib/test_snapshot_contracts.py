@@ -1,4 +1,4 @@
-"""Pipeline A contracts (contracts/schemas/sim-native-v1): what they require, and that they actually bite.
+"""Bronze contracts (contracts/schemas/sim-native-v1): what they require, and that they actually bite.
 
 Standard library only; the Spark side runs in tests/spark/check_snapshot_contracts.py.
 """

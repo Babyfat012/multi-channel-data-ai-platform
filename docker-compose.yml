@@ -254,7 +254,7 @@ services:
     mem_limit: 6g
 
   # Flink SQL: the always-on Bronze stream job (flink_jobs/lakehouse/, deploy with scripts/data/run_bronze_stream_jobs.py)
-  # and the demos of watermarks, state and Windows (flink_jobs/order_snapshots/).
+  # and the evidence demos of watermarks, state and Windows (flink_jobs/evidence/).
   flink-jobmanager:
     build:
       context: .

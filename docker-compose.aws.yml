@@ -162,7 +162,7 @@ services:
       # dp3_return_labels: the label answer key, the 4-channel key ledger and the join keys live on S3 (executors have no local /data).
       AIRFLOW_VAR_PLATFORM_DP3_GROUND_TRUTH: s3a://${RAW_BUCKET}/order_snapshots/ground-truth
       AIRFLOW_VAR_PLATFORM_DP3_WALMART_KEYS: s3a://${RAW_BUCKET}/order_snapshots/ground-truth-bridge/walmart-keys.parquet
-      # ML: Feast reads/writes real S3 via the IAM role; online Redis is a NodePort on EKS; cutoff of Gold A.
+      # ML: Feast reads/writes real S3 via the IAM role; online Redis is a NodePort on EKS; cutoff of the Gold ML exports.
       AIRFLOW_VAR_PLATFORM_FEAST_ROOT: s3://${LAKEHOUSE_BUCKET}/feature-store
       AIRFLOW_VAR_PLATFORM_FEAST_REDIS: ${PLATFORM_FEAST_REDIS:-}
       # RAG (phase 4): documents + chunks on the S3 lakehouse; pgvector is a NodePort on an EKS node (Ansible -e rag_pg).

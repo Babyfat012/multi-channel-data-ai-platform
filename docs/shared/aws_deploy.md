@@ -128,7 +128,7 @@ S3 `AccessDenied` → check bucket/role; do not add MinIO access keys.
 <a id="pipeline"></a>
 ## 4. Run the pipeline (EC2)
 
-Pipeline A reads the order exports already on `s3://<raw_bucket>/order_snapshots/`. Trigger `dp_nightly` from the Airflow UI
+The nightly lakehouse build reads the order exports already on `s3://<raw_bucket>/order_snapshots/`. Trigger `dp_nightly` from the Airflow UI
 (through the tunnel in [section 6](#anh)) or run the stages one by one, as described in
 [pipeline orchestration](../data-platform/pipeline_orchestration.md). DataHub lineage and assertions for dp1–dp4:
 [data governance](../data-platform/data_governance.md).

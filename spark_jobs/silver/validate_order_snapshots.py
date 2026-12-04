@@ -1,8 +1,8 @@
 """Validate the Silver output of the DP2 stage after Spark writes the Iceberg table.
 
-Bronze is Orders, Silver is Order Lines, so row counts are not compared for equality. The job checks
-the output is non-empty, the Order Line count is at least the source Order count, keys are unique,
-essential columns have values, and every row belongs to the right Airflow run.
+Bronze is Orders (duplicates kept), Silver is Order Lines, so row counts are not compared. The job checks
+every distinct Bronze Order reaches Silver (no Order lost in parsing), keys are unique, essential columns
+have values, and every row belongs to the right Airflow run.
 """
 
 from __future__ import annotations
@@ -19,6 +19,12 @@ from spark_jobs.lib.iceberg_session import CATALOG, build_spark
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 RULES = {
     "amazon": {
+        # Order id in Bronze (both Amazon shapes) and in Silver.
+        "bronze_order": lambda: F.coalesce(
+            F.get_json_object("payload", "$.AmazonOrderId"),
+            F.get_json_object("payload", "$.orderId"),
+        ),
+        "silver_order": ("order_id",),
         "keys": ("order_id", "order_item_id"),
         "required": (
             "order_id",
@@ -35,6 +41,12 @@ RULES = {
         ),
     },
     "walmart": {
+        # purchase_order_id alone once collided between two Orders: the Order is the pair.
+        "bronze_order": lambda: F.struct(
+            F.get_json_object("raw_payload", "$.purchaseOrderId"),
+            F.get_json_object("raw_payload", "$.customerOrderId"),
+        ),
+        "silver_order": ("purchase_order_id", "customer_order_id"),
         "keys": ("purchase_order_id", "customer_order_id", "line_number"),
         "required": (
             "purchase_order_id",
@@ -81,7 +93,8 @@ def main(argv: list[str] | None = None) -> int:
         if missing:
             raise ValueError(f"{target} is missing columns: {missing}")
 
-        source_count = bronze.count()
+        source_orders = bronze.select(rule["bronze_order"]()).distinct().count()
+        silver_orders = silver.select(*rule["silver_order"]).distinct().count()
         bad_value = F.lit(False)
         for column in rule["required"]:
             bad_value = bad_value | F.col(column).isNull()
@@ -102,14 +115,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"source Bronze             = {source}")
         print(f"target Silver             = {target}")
         print(f"run_id                    = {args.run_id}")
-        print(f"source Orders             = {source_count:,}")
+        print(f"source Orders unique      = {source_orders:,}")
+        print(f"Silver Orders unique      = {silver_orders:,}")
         print(f"Order Line Silver         = {target_count:,}")
         print(f"invalid rows              = {invalid_count:,}")
         print(f"duplicate Order Line keys = {bool(duplicate_groups)}")
 
         errors = []
-        if source_count == 0 or target_count < source_count:
-            errors.append("Order Line count below source Order count or source empty")
+        if source_orders == 0 or silver_orders != source_orders:
+            errors.append(
+                "Silver distinct Orders differ from Bronze distinct Orders, or source empty"
+            )
         if invalid_count:
             errors.append(f"{invalid_count:,} rows with missing values or wrong run_id/schema")
         if duplicate_groups:
@@ -118,12 +134,13 @@ def main(argv: list[str] | None = None) -> int:
             target,
             not errors,
             {
-                "source_orders": source_count,
+                "source_orders": source_orders,
+                "silver_orders": silver_orders,
                 "dataset_rows": target_count,
                 "invalid_rows": invalid_count,
                 "duplicate_keys": int(bool(duplicate_groups)),
             },
-            "Order Line >= source Orders; required columns, run_id and keys valid; no duplicate keys",
+            "Silver distinct Orders = Bronze distinct Orders; required columns, run_id and keys valid; no duplicate keys",
         )
         if errors:
             raise ValueError("Silver validate failed: " + "; ".join(errors))
