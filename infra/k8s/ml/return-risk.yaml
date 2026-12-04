@@ -1,5 +1,5 @@
-# KServe InferenceService return-risk (RawDeployment).
-# Image and version filled in by scripts/ml/deploy_return_risk.py (@@IMAGE@@, @@VERSION@@, @@STORAGE_URI@@).
+# KServe InferenceService return-risk (RawDeployment, model-inside-image: the image carries the model and MODEL_VERSION).
+# Image and version filled in by scripts/ml/deploy_return_risk.py (@@IMAGE@@, @@VERSION@@).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -40,9 +40,6 @@ spec:
           - {name: FEAST_SKU_DAILY_PATH, value: "@@FEAST_ROOT@@/sku_daily"}
           - {name: FEAST_SKU_RETURN_24H_PATH, value: "@@FEAST_ROOT@@/sku_return_24h/"}
           - {name: AWS_REGION, value: "@@AWS_REGION@@"}
-          # KServe sees STORAGE_URI on kserve-container ⇒ injects the storage-initializer, which downloads into /mnt/models
-          - {name: STORAGE_URI, value: "@@STORAGE_URI@@"}
-          - {name: MODEL_VERSION, value: "@@VERSION@@"}
         envFrom:
           # kind: MinIO key + endpoint; EKS has no such Secret, S3 via Pod Identity.
           - secretRef: {name: platform-minio, optional: true}

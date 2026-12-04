@@ -719,7 +719,7 @@ def test_return_risk_deploy_failure_puts_the_previous_model_back():
         < failure.index("sh DEPLOY_SH")
     )
     assert "cleanup { sh 'rm -f .env' }" in stage and "always { sh 'rm -f .env' }" not in text
-    assert "verify(kc, str(version), storage_uri)" in read("scripts/ml/deploy_return_risk.py")
+    assert "verify(kc, str(version), image)" in read("scripts/ml/deploy_return_risk.py")
 
 
 def test_feature_repo_checks_and_applies_the_last_good_definitions_on_failure():

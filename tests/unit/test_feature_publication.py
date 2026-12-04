@@ -17,7 +17,13 @@ from feature_store.publication import (
     ReleaseCache,
     redis_database,
 )
-from feature_store.publish_batch import latest_expected, publish_candidate, reconcile
+from feature_store.publish_batch import (
+    FULL_START,
+    incremental_start,
+    latest_expected,
+    publish_candidate,
+    reconcile,
+)
 
 
 def release(name="a", database=1):
@@ -211,7 +217,7 @@ def test_failed_candidate_keeps_current_release():
 def test_successful_candidate_is_published_with_expected_etag():
     """B is published only after build/validate; the CAS references exactly the A that was read."""
     source, leases = catalog(), Leases()
-    current = publish_candidate(source, leases, lambda db, name: document(name, db))
+    current = publish_candidate(source, leases, lambda db, name, current: document(name, db))
     assert current.database == 2
     assert source.publish.call_args.args[1] == '"etag-a"'
     assert source.publish.call_args.args[0]["validation"] == "passed"
@@ -287,7 +293,7 @@ def test_bootstrap_uses_first_slot_without_old_registry():
     """On the first run, a missing active pointer is not treated as data loss."""
     source, leases = catalog(), Leases()
     source.pointer.return_value = (None, None)
-    result = publish_candidate(source, leases, lambda db, name: document(name, db))
+    result = publish_candidate(source, leases, lambda db, name, current: document(name, db))
     assert result.database == 1
     source.read_json.assert_not_called()
 
@@ -296,7 +302,7 @@ def test_invalid_candidate_proof_cannot_publish():
     """A build returning a failed proof must not move the pointer."""
     source = catalog()
 
-    def build(db, name):
+    def build(db, name, current):
         """Simulate a helper returning the wrong validation status."""
         return {**document(name, db), "validation": "failed"}
 
@@ -350,23 +356,20 @@ def test_catalog_keeps_old_pointer_on_conflicting_publish():
     assert source.current().release_id == "a"
 
 
-@pytest.mark.parametrize("corrupt", [False, True])
-def test_publisher_command_validates_before_switching_active(monkeypatch, tmp_path, corrupt):
-    """Run the whole command with fake transport: failed validation keeps A and cleans the candidate, never flushing active."""
+def run_publisher(monkeypatch, tmp_path, end, online_results):
+    """Run the whole command with fake transport (A active, cutoff 2026-06-30); returns what it touched."""
     from feature_store import publish_batch as command
     from feature_store.publication import S3Catalog
 
     source = S3Catalog("s3://test/publications", MemoryS3())
     source.publish(document(), None)
-    expected = latest_expected(snapshots(), "2026-06-30")
-    columns = {name: expected[name].tolist() for name in ["seller_sku", *BATCH_FIELDS]}
-    if corrupt:
-        columns["labeled_count_90d"][0] = 999
     online = Mock()
-    online.get_online_features.return_value = FeatureResult(columns)
+    online.get_online_features.side_effect = [FeatureResult(c) for c in online_results]
     redis = Mock()
-    redis.dbsize.return_value = len(expected)
-    clients = []
+    redis.dbsize.return_value = len(online_results[0]["seller_sku"])
+    redis.scan_iter.return_value = [b"key-1", b"key-2"]
+    redis.copy.return_value = True
+    clients, feast = [], Mock()
 
     def client(store, database=0):
         """Record which DB was requested; no real Redis in unit tests."""
@@ -382,19 +385,82 @@ def test_publisher_command_validates_before_switching_active(monkeypatch, tmp_pa
     monkeypatch.setattr(command, "redis_client", client)
     monkeypatch.setattr(command, "make_store", Mock(return_value=online))
     monkeypatch.setattr(command, "snapshot_parquet", Mock())
-    monkeypatch.setattr(command.subprocess, "run", Mock())
+    monkeypatch.setattr(command.subprocess, "run", feast)
     monkeypatch.setattr(pd, "read_parquet", Mock(return_value=snapshots()))
+    error = None
+    try:
+        command.main(["--end", end])
+    except ValueError as exc:
+        error = exc
+    materialized = [c.args[0][2:] for c in feast.call_args_list if c.args[0][1] == "materialize"]
+    return SimpleNamespace(
+        source=source, redis=redis, clients=clients, materialized=materialized, error=error
+    )
+
+
+def online_columns(end, corrupt=False):
+    """What Redis would answer for the snapshot as of end; corrupt = one wrong count."""
+    expected = latest_expected(snapshots(), end)
+    columns = {name: expected[name].tolist() for name in ["seller_sku", *BATCH_FIELDS]}
     if corrupt:
-        with pytest.raises(ValueError, match="mismatch"):
-            command.main(["--end", "2026-06-30"])
-        assert source.current().release_id == "a"
-        assert redis.flushdb.call_count == 2
-    else:
-        command.main(["--end", "2026-06-30"])
-        assert source.current().database == 2
-        assert source.current().release_id != "a"
-        assert redis.flushdb.call_count == 1
-    assert clients == [0, 2]
+        columns["labeled_count_90d"][0] = 999
+    return columns
+
+
+def test_publisher_loads_only_the_new_window_after_copying_the_active_slot(monkeypatch, tmp_path):
+    """Incremental: copy A's keys (DB1, read only) into B (DB2), materialize only (A cutoff, end], publish B."""
+    run = run_publisher(monkeypatch, tmp_path, "2026-07-15", [online_columns("2026-07-15")])
+    assert run.error is None
+    assert run.materialized == [["--views", "sku_return_daily", "2026-06-30", "2026-07-15"]]
+    assert run.clients == [0, 2, 1]  # control, candidate, active (source of the copy)
+    assert run.redis.copy.call_args.kwargs == {"destination_db": 2, "replace": True}
+    current = run.source.current()
+    assert current.database == 2 and current.release_id != "a"
+    manifest, _ = run.source.read_json(run.source.pointer()[0]["manifest_uri"])
+    assert (manifest["load"], manifest["materialized_from"]) == ("incremental", "2026-06-30")
+
+
+def test_publisher_reloads_in_full_when_the_incremental_copy_does_not_reconcile(
+    monkeypatch, tmp_path
+):
+    """Active data lost or past rows changed: the incremental candidate mismatches, so it is rebuilt from history."""
+    results = [online_columns("2026-07-15", corrupt=True), online_columns("2026-07-15")]
+    run = run_publisher(monkeypatch, tmp_path, "2026-07-15", results)
+    assert run.error is None
+    assert run.materialized[-1] == ["--views", "sku_return_daily", FULL_START, "2026-07-15"]
+    assert run.redis.flushdb.call_count == 2  # once per attempt, the active slot never
+    manifest, _ = run.source.read_json(run.source.pointer()[0]["manifest_uri"])
+    assert manifest["load"] == "full"
+
+
+def test_failed_full_reload_keeps_the_active_release(monkeypatch, tmp_path):
+    """Both attempts mismatch: the pointer stays on A and the candidate is cleaned."""
+    bad = online_columns("2026-06-30", corrupt=True)
+    run = run_publisher(monkeypatch, tmp_path, "2026-06-30", [bad, bad])
+    assert "mismatch" in str(run.error)
+    assert run.source.current().release_id == "a"
+    assert run.redis.flushdb.call_count == 3  # incremental, full, cleanup
+
+
+def test_same_cutoff_copies_active_without_materializing(monkeypatch, tmp_path):
+    """A rerun at the same cutoff has an empty window: no materialize, the copy must still reconcile."""
+    run = run_publisher(monkeypatch, tmp_path, "2026-06-30", [online_columns("2026-06-30")])
+    assert run.error is None and run.materialized == []
+
+
+@pytest.mark.parametrize(
+    ("cutoff", "end", "start"),
+    [
+        (None, "2026-07-01", None),  # first run: nothing to extend
+        ("2026-06-30", "2026-07-01T00:00:00Z", "2026-06-30"),  # moves forward: incremental
+        ("2026-06-30", "2026-06-30", "2026-06-30"),  # same cutoff: empty window
+        ("2026-06-30", "2026-06-29", None),  # goes back: active holds newer data, full load
+    ],
+)
+def test_incremental_start_only_moves_forward_from_the_active_cutoff(cutoff, end, start):
+    """Boundary values of the window start."""
+    current = None if cutoff is None else release()
+    assert incremental_start(current, end) == start
 
 
 @pytest.mark.parametrize("root", ["", "publications", "s3://"])

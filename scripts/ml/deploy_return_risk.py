@@ -1,8 +1,8 @@
 """Deploy the model holding the `production` alias in MLflow to KServe (InferenceService return-risk).
 
-Flow: MLflow alias → S3 artifact URI → KServe `STORAGE_URI`; the storage-initializer downloads the model at pod start.
-The image only carries code, so changing the model needs no rebuild. After Ready the deploy is checked: every predictor
-pod runs that STORAGE_URI and one /predict answers with that model version (otherwise exit 1). Needs the MLflow client:
+Flow (model-inside-image): MLflow alias → download model.lgb through the MLflow server → bake it into the image → push
+→ apply. After Ready the deploy is checked: every predictor pod runs that image and one /predict answers with that model
+version (otherwise exit 1). Needs the MLflow client:
 
     uv run --no-project --with mlflow-skinny==3.17.0 python -m scripts.ml.deploy_return_risk
 
@@ -16,6 +16,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -50,11 +51,16 @@ def mlflow_uri() -> str:
     )
 
 
-def resolve_model(bucket: str) -> tuple[str, str]:
-    """(version, storage URI) of the model to deploy; the URI is where MLflow stored model.lgb."""
+def resolve_model() -> tuple[str, str]:
+    """(version, download URL of model.lgb) of the model to deploy.
+
+    The URL goes through the MLflow server's artifact proxy (it runs with --artifacts-destination, docker-compose*.yml),
+    so this machine needs no S3/MinIO credentials and no presigned URL to `minio:9000`, a name only Docker resolves.
+    """
     from mlflow import MlflowClient  # imported here: only this step needs MLflow
 
-    client = MlflowClient(mlflow_uri())
+    uri = mlflow_uri()
+    client = MlflowClient(uri)
     pinned = os.environ.get("MODEL_VERSION")
     if pinned:
         print(
@@ -66,15 +72,14 @@ def resolve_model(bucket: str) -> tuple[str, str]:
         version = client.get_model_version_by_alias("return-risk", "production")
     experiment = client.get_run(version.run_id).info.experiment_id
     model_id = version.source.removeprefix("models:/")
-    # The MLflow server runs with --artifacts-destination s3://<bucket>/mlflow (docker-compose*.yml).
-    return version.version, f"s3://{bucket}/mlflow/{experiment}/models/{model_id}/artifacts/"
+    path = f"{experiment}/models/{model_id}/artifacts/model.lgb"
+    return version.version, f"{uri}/api/2.0/mlflow-artifacts/artifacts/{path}"
 
 
 def cluster_objects(storage: str, region: str) -> list[dict]:
-    """Namespace + ServiceAccount (+ MinIO Secret on kind) the InferenceService needs.
+    """Namespace + ServiceAccount (+ MinIO Secret on kind, read by Feast) the InferenceService needs.
 
-    The ServiceAccount is owned here, not by return-risk.yaml: on kind it lists the MinIO secret so the
-    storage-initializer can read the model; on EKS Pod Identity binds by SA name, nothing to attach and no Secret.
+    The ServiceAccount is owned here, not by return-risk.yaml: on EKS Pod Identity binds by SA name; no Secret there.
     """
     namespace = {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": NS}}
     sa = {
@@ -87,15 +92,7 @@ def cluster_objects(storage: str, region: str) -> list[dict]:
     secret = {
         "apiVersion": "v1",
         "kind": "Secret",
-        "metadata": {
-            "name": "platform-minio",
-            "namespace": NS,
-            "annotations": {
-                "serving.kserve.io/s3-endpoint": "minio:9000",
-                "serving.kserve.io/s3-usehttps": "0",
-                "serving.kserve.io/s3-region": region,
-            },
-        },
+        "metadata": {"name": "platform-minio", "namespace": NS},
         "stringData": {
             "AWS_ACCESS_KEY_ID": env("MINIO_ROOT_USER"),
             "AWS_SECRET_ACCESS_KEY": env("MINIO_ROOT_PASSWORD"),
@@ -103,7 +100,7 @@ def cluster_objects(storage: str, region: str) -> list[dict]:
             "AWS_ENDPOINT_URL_S3": "http://minio:9000",
         },
     }
-    return [namespace, secret, sa | {"secrets": [{"name": "platform-minio"}]}]
+    return [namespace, secret, sa]
 
 
 def check_order(sku: str) -> dict:
@@ -117,8 +114,8 @@ def check_order(sku: str) -> dict:
     }
 
 
-def serves(kc: list[str], version: str, storage_uri: str, url: str) -> bool:
-    """Every live predictor pod has STORAGE_URI = storage_uri and /predict answers with model `version`."""
+def serves(kc: list[str], version: str, image: str, url: str) -> bool:
+    """Every live predictor pod runs `image` and /predict answers with model `version`."""
     pods = json.loads(
         run(
             [
@@ -135,18 +132,15 @@ def serves(kc: list[str], version: str, storage_uri: str, url: str) -> bool:
             capture=True,
         )
     )["items"]
-    uris = {
-        e.get("value")
+    images = {
+        c["image"]
         for p in pods
         if not p["metadata"].get("deletionTimestamp")
         for c in p["spec"]["containers"]
-        for e in c.get("env", [])
-        if e["name"] == "STORAGE_URI"
+        if c["name"] == "kserve-container"
     }
-    if uris != {storage_uri}:
-        print(
-            f"predictor STORAGE_URI {sorted(map(str, uris))}, want {storage_uri}", file=sys.stderr
-        )
+    if images != {image}:
+        print(f"predictor images {sorted(images)}, want {image}", file=sys.stderr)
         return False
     body = json.dumps({"instances": [check_order(os.environ.get("CHECK_SKU") or "sku-00001")]})
     request = urllib.request.Request(url, body.encode(), {"Content-Type": "application/json"})
@@ -160,7 +154,7 @@ def serves(kc: list[str], version: str, storage_uri: str, url: str) -> bool:
     return got == version
 
 
-def verify(kc: list[str], version: str, storage_uri: str) -> None:
+def verify(kc: list[str], version: str, image: str) -> None:
     """Retry `serves` for up to 2 minutes (old pods may still be terminating), through a port-forward."""
     forward = subprocess.Popen(
         [*kc, "-n", NS, "port-forward", "svc/return-risk-predictor", "18085:80"],
@@ -170,9 +164,7 @@ def verify(kc: list[str], version: str, storage_uri: str) -> None:
     try:
         for _ in range(24):
             time.sleep(5)
-            if serves(
-                kc, version, storage_uri, "http://localhost:18085/v1/models/return-risk:predict"
-            ):
+            if serves(kc, version, image, "http://localhost:18085/v1/models/return-risk:predict"):
                 return
         sys.exit(f"return-risk v{version} is not what the predictor serves")
     finally:
@@ -180,7 +172,7 @@ def verify(kc: list[str], version: str, storage_uri: str) -> None:
 
 
 def main() -> None:
-    """Resolve the model in MLflow, build + push the code image, then apply the InferenceService."""
+    """Resolve the model in MLflow, bake it into the image, push, then apply the InferenceService."""
     os.chdir(ROOT)
     load_env(override=False)
     storage = os.environ.get("PLATFORM_STORAGE") or "minio"
@@ -194,33 +186,37 @@ def main() -> None:
     else:
         sys.exit(f"Unsupported PLATFORM_STORAGE: {storage}")
     template = (ROOT / "infra/k8s/ml/return-risk.yaml").read_text()
-    if "@@STORAGE_URI@@" not in template or "kind: ServiceAccount" in template:
-        sys.exit(
-            "return-risk.yaml: add STORAGE_URI=@@STORAGE_URI@@ and drop the ServiceAccount (this script owns it)"
-        )
+    if "kind: ServiceAccount" in template:
+        sys.exit("return-risk.yaml: drop the ServiceAccount (this script owns it)")
 
-    version, storage_uri = resolve_model(bucket)
-    # Image = code only; tag = commit + code hash (reusing a tag makes kubelet keep the old image).
+    version, model_url = resolve_model()
+    # Tag = model version + commit + code hash (reusing a tag makes kubelet keep the old image).
     code_tag = os.environ.get("TAG") or run(["git", "rev-parse", "HEAD"], capture=True)
     if code_tag == "latest":
         sys.exit("Do not use TAG=latest")
-    source_image = f"platform-return-risk:{code_tag}-{code_digest()}"
+    source_image = f"platform-return-risk:v{version}-{code_tag}-{code_digest()}"
     image = f"{registry}/{source_image}"
-    run(
-        [
-            "docker",
-            "build",
-            "-q",
-            "-f",
-            "infra/docker/Dockerfile.serve",
-            "--build-arg",
-            f"BASE_IMAGE={os.environ.get('TRAIN_IMAGE') or 'platform-train:0.1.0'}",
-            "-t",
-            source_image,
-            ".",
-        ],
-        capture=True,
-    )
+    with tempfile.TemporaryDirectory() as model_dir:
+        urllib.request.urlretrieve(model_url, f"{model_dir}/model.lgb")
+        run(
+            [
+                "docker",
+                "build",
+                "-q",
+                "-f",
+                "infra/docker/Dockerfile.serve",
+                "--build-context",
+                f"model={model_dir}",
+                "--build-arg",
+                f"MODEL_VERSION={version}",
+                "--build-arg",
+                f"BASE_IMAGE={os.environ.get('TRAIN_IMAGE') or 'platform-train:0.1.0'}",
+                "-t",
+                source_image,
+                ".",
+            ],
+            capture=True,
+        )
     run(["docker", "tag", source_image, image])
     run(["docker", "push", image])
 
@@ -230,7 +226,6 @@ def main() -> None:
     for key, value in {
         "IMAGE": image,
         "VERSION": str(version),
-        "STORAGE_URI": storage_uri,
         "FEAST_ROOT": f"s3://{bucket}/feature-store",
         "AWS_REGION": region,
     }.items():
@@ -249,8 +244,8 @@ def main() -> None:
             "--timeout=300s",
         ]
     )
-    verify(kc, str(version), storage_uri)
-    print(f"deployed return-risk v{version} from {storage_uri} ({image})")
+    verify(kc, str(version), image)
+    print(f"deployed return-risk v{version} ({image})")
 
 
 if __name__ == "__main__":

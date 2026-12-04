@@ -129,7 +129,7 @@ curl -fsS http://localhost:5001/v2/_catalog
 REGISTRY=localhost:5001 python3 -m scripts.ml.deploy_serving_api "$(git rev-parse HEAD)"
 ## KFP: the script builds/pushes the train image with the same TAG before compile/submit.
 REGISTRY=localhost:5001 python3 -m scripts.ml.run_training_pipeline
-## KServe: builds/pushes the code-only image (git SHA + code hash), points STORAGE_URI at the production model in MLflow, then applies.
+## KServe: downloads the production model from MLflow, bakes it into the image (model version + git SHA + code hash), pushes, then applies.
 REGISTRY=localhost:5001 uv run --no-project --with mlflow-skinny==3.17.0 python -m scripts.ml.deploy_return_risk
 ```
 
@@ -214,7 +214,7 @@ Promote (D11) → Deploy model (D9), with [`scripts/ml/promote_return_risk.py`](
 - **Deploy model** runs `deploy_return_risk`, which reads the alias. This job is the only writer of `production` and
   `disableConcurrentBuilds` keeps it single, so the alias read here is the version just approved.
 
-Rollback: the deploy checks that every predictor pod runs the version's `STORAGE_URI` and that one `/predict` answers with that
+Rollback: the deploy checks that every predictor pod runs the new image (model baked in) and that one `/predict` answers with that
 version; if not, `promote_return_risk rollback` moves `production` back to `previous_production` and that model is deployed again.
 Limits: any logged-in Jenkins user may approve (`loggedInUsersCanDoAnything`). Not run on Jenkins yet: structure checked by `tests/unit/test_registry_cicd.py`.
 If the score is below the threshold or there is no data to score, the build is red and the previous agents and prompts are put back.

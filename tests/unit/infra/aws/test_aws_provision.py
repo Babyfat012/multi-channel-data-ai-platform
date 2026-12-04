@@ -469,7 +469,7 @@ def test_kfp_on_eks_reads_s3_by_pod_identity_without_minio():
 
 
 def test_kserve_on_eks_reads_registry_by_pod_identity():
-    """return-risk: SA created by the deploy script, bound by Pod Identity to read-only feature-store + mlflow; model via STORAGE_URI."""
+    """return-risk: SA created by the deploy script, bound by Pod Identity to read-only feature-store; model in the image."""
     docs = [
         d for d in yaml.safe_load_all((ROOT / "infra/k8s/ml/return-risk.yaml").read_text()) if d
     ]
@@ -484,8 +484,11 @@ def test_kserve_on_eks_reads_registry_by_pod_identity():
     assert {"secretRef": {"name": "platform-minio", "optional": True}} in container["envFrom"]
     env = {item["name"]: item["value"] for item in container.get("env", []) if "value" in item}
     assert env["FEAST_REGISTRY"] == "@@FEAST_ROOT@@/registry.db"
-    assert env["STORAGE_URI"] == "@@STORAGE_URI@@"
-    assert env["MODEL_VERSION"] == "@@VERSION@@"
+    # model-inside-image: no storage-initializer download, the version comes from the image.
+    assert "STORAGE_URI" not in env and "MODEL_VERSION" not in env
+    dockerfile = (ROOT / "infra/docker/Dockerfile.serve").read_text()
+    assert "COPY --from=model model.lgb /opt/model/model.lgb" in dockerfile
+    assert "MODEL_PATH=/opt/model/model.lgb" in dockerfile
 
     identity = (ROOT / "infra/aws/kubernetes/identity.tf").read_text()
     assert (
@@ -496,21 +499,12 @@ def test_kserve_on_eks_reads_registry_by_pod_identity():
     block = identity[identity.index('resource "aws_iam_role_policy" "model_reader"') :]
     assert "data.aws_iam_policy_document.feature_reader.json" in block.split("}")[0]
 
-    # model_reader also reads MLflow artifacts (mlflow/*) for the storage-initializer.
-    mlflow_policy_block = identity[
-        identity.index('resource "aws_iam_role_policy" "model_reader_mlflow"') :
-    ]
-    assert "data.aws_iam_policy_document.model_artifacts.json" in mlflow_policy_block.split("}")[0]
-    artifacts = identity[
-        identity.index('data "aws_iam_policy_document" "model_artifacts"') : identity.index(
-            'resource "aws_iam_role_policy" "model_reader"'
-        )
-    ]
-    assert "/mlflow/*" in artifacts and "Put" not in artifacts and "Delete" not in artifacts
+    # The pod never reads MLflow artifacts: the model is in the image.
+    assert "model_reader_mlflow" not in identity and "model_artifacts" not in identity
 
     from scripts.ml.deploy_return_risk import cluster_objects
 
-    # EKS: Pod Identity only, no MinIO Secret; kind: the MinIO Secret is attached to the ServiceAccount.
+    # EKS: Pod Identity only, no MinIO Secret.
     assert [o["kind"] for o in cluster_objects("s3", "ap-southeast-2")] == [
         "Namespace",
         "ServiceAccount",

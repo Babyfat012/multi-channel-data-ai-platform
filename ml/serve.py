@@ -1,4 +1,4 @@
-"""KServe return-risk predictor: KServe downloads the model via STORAGE_URI into /mnt/models; features come from Feast.
+"""KServe return-risk predictor: the model is baked into the image (model-inside-image); features come from Feast.
 
 Callers (MCP server, or clients through the ingress `/predict`) send only the order attributes; the predictor
 validates them, joins SKU features from Redis and scores. This is the trust boundary for prediction input.
@@ -93,9 +93,9 @@ class ReturnRisk(Model):
         self.store = None
 
     def load(self):
-        """Load the booster downloaded by the storage-initializer and open the published Feast release
+        """Load the booster baked into the image and open the published Feast release
         (FEAST_PUBLICATION_ROOT is required: a missing variable fails startup instead of reading an empty DB0)."""
-        self.booster = lgb.Booster(model_file=os.environ.get("MODEL_PATH", "/mnt/models/model.lgb"))
+        self.booster = lgb.Booster(model_file=os.environ["MODEL_PATH"])
         self.store = load_published_store(os.environ.get("FEAST_REPO", "/opt/feature_store"))
         self.ready = True
         return self.ready
