@@ -56,7 +56,7 @@ of the AWS runs below (the real screenshots are in the "Evidence on AWS" part).
 | Configuration | Role in DP1–DP3 |
 |---|---|
 | Connection `spark_default` | Spark-submitting tasks use `conn_id="spark_default"`; the [setup script](../../scripts/data/setup_airflow.py) sets master `spark://spark-master:7077`, deploy mode `client` |
-| Connection `platform_postgres` | No nightly task reads Walmart's database any more (Walmart arrives through CDC); the Connection stays for the configuration check and the one-off JDBC cutover comparison. The [operator](../../dags/platform_spark_operator.py) reads Connections at execution time and passes them to the job as environment variables |
+| Connection `platform_postgres` | No nightly task reads Walmart's database any more (Walmart arrives through CDC); the Connection stays for the configuration check. The [operator](../../dags/platform_spark_operator.py) reads Connections at execution time and passes them to the job as environment variables |
 | Variable `platform_spark_packages` | Selects the Spark packages to load; Compose AWS provides the value through `AIRFLOW_VAR_PLATFORM_SPARK_PACKAGES` |
 | Variables `platform_dp1_amazon_source`, `platform_dp1_extra_source_root` | Point to the exports on S3; [Compose AWS](../../docker-compose.aws.yml) sets `s3a://${RAW_BUCKET}/order_snapshots/source-exports/channel=amazon/dataset=orders` and `s3a://${RAW_BUCKET}/order_snapshots/source-exports` respectively |
 | Variables `platform_dp1_amazon_window_days`, `platform_dp1_amazon_window_start` | Control Amazon's date window; Compose AWS sets `window_days=0` to read the full range, instead of the 10-day trial window of the default setup script |
@@ -173,9 +173,7 @@ This check is not yet a full proof of the PIT join (point-in-time join: joining 
 ![Session Manager EC2: fact_rows and feature_rows both 227,200,303, missing, extra and wrong_event_time all 0](../evidence/aws/dp3-validate-log-20261028.png)
 
 <details>
-<summary>Reference: design, development guide and earlier runs (2026-10-13 to 2026-10-15)</summary>
-
-The runs below are dated 2026-10-13 to 2026-10-15 and use a smaller data scope than [On AWS](#on-aws): Amazon 10-day window (5,827,514 Orders), Walmart 1,293,525 Orders, TikTok Shop / Shopify / Shopee 1,810 / 910 / 354 responses, 10,194,358 Order Lines in Gold. Screenshots and numbers are kept as recorded; the full-scale figures (108,248,563 Amazon Orders, 227,200,303 Order Lines) are in [On AWS](#on-aws).
+<summary>Reference: design and development guide</summary>
 
 ## Verifying Connections/Variables and the Spark runtime
 
@@ -289,19 +287,6 @@ Do not put passwords in screenshots or docs. Capture the DAG's Graph/Grid when a
 are green, together with the logs of the Validate tasks showing source rows = Bronze rows and invalid rows = 0.
 Put the screenshots in `docs/images/airflow/` and explain the measurements right below each screenshot.
 
-### DP1 evidence (2026-10-13 · Amazon 10 days, Walmart JDBC)
-
-![Airflow Graph of DP1, four tasks success](../images/airflow/dp1_bronze-graph.png)
-
-Graph of the 2026-10-13 run (earlier design, Walmart over JDBC): Spark loads Amazon into Bronze,
-Validates Amazon, loads Walmart into Bronze, then Validates Walmart. All four tasks are
-`success`. The Validate logs record source row counts equal to target row counts: Amazon **5,827,514 = 5,827,514**,
-Walmart **1,293,525 = 1,293,525**, and **0 errors** for every Channel.
-
-![Airflow Grid of DP1, one successful run](../images/airflow/dp1_bronze-grid.png)
-
-The Grid shows the same run with all four tasks green; Duration about 2 minutes 45 seconds.
-
 ## Trial tables and next steps
 
 `python3 -m scripts.data.setup_airflow` creates the Connection `spark_default`, the shared Connections
@@ -381,6 +366,30 @@ The Grid confirms the four tasks of the same run are all green; Duration about 5
 The screenshots were captured from the running UI with `python scripts/evidence/capture_airflow_evidence.py`.
 The script uses headless Chrome and the standalone account in the Airflow volume; the password
 does not appear in the command or screenshots.
+
+</details>
+
+## History
+
+Earlier runs (2026-10-13 to 2026-10-15) and designs that were since replaced. Each entry keeps its date and data scope.
+
+<details>
+<summary>Earlier runs and replaced designs</summary>
+
+The runs below are dated 2026-10-13 to 2026-10-15 and use a smaller data scope than [On AWS](#on-aws): Amazon 10-day window (5,827,514 Orders), Walmart 1,293,525 Orders, TikTok Shop / Shopify / Shopee 1,810 / 910 / 354 responses, 10,194,358 Order Lines in Gold. Screenshots and numbers are kept as recorded; the full-scale figures (108,248,563 Amazon Orders, 227,200,303 Order Lines) are in [On AWS](#on-aws).
+
+## DP1 evidence (2026-10-13 · Amazon 10 days, Walmart JDBC)
+
+![Airflow Graph of DP1, four tasks success](../images/airflow/dp1_bronze-graph.png)
+
+Graph of the 2026-10-13 run (earlier design, Walmart over JDBC): Spark loads Amazon into Bronze,
+Validates Amazon, loads Walmart into Bronze, then Validates Walmart. All four tasks are
+`success`. The Validate logs record source row counts equal to target row counts: Amazon **5,827,514 = 5,827,514**,
+Walmart **1,293,525 = 1,293,525**, and **0 errors** for every Channel.
+
+![Airflow Grid of DP1, one successful run](../images/airflow/dp1_bronze-grid.png)
+
+The Grid shows the same run with all four tasks green; Duration about 2 minutes 45 seconds.
 
 ## Run with all five Channels (2026-10-13 · three small Channel sources)
 

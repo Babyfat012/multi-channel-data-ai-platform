@@ -120,6 +120,33 @@ The earlier check (up to 06-27 11:00) also matched 20,316/20,316 rows.
 
 **Limitation:** the check above stopped at 06-28 05:00, when the job had processed only about 40–48% of the messages. There is no check for the final window yet. The full-scale Compose rehearsal matched 114,638 windows before it stopped.
 
+## Backfill of the history (code only, not run on AWS yet)
+
+The replay covers only a few days before the Cutoff, so `approved_returns_24h` is empty for most of the training range.
+[`backfill_sku_return_24h.py`](../../spark_jobs/gold/backfill_sku_return_24h.py) computes the earlier windows from Gold with
+the same definition as the PyFlink job (`sku_return_24h` in [`order_snapshot_ml.py`](../../spark_jobs/lib/order_snapshot_ml.py):
+one row per approved Order Line, HOP 24h sliding 1h, window end = `event_timestamp`) and writes them to
+`<offline dir>/backfill/`, which Feast reads together with the Flink parts.
+
+- `--until` = the start of the replay window, so Spark and Flink never write the same window.
+- Known edge: the Flink windows ending in the first 24 h of the replay still miss the Returns from before the replay.
+- Checked locally: [`check_order_snapshot_ml.py`](../../tests/spark/check_order_snapshot_ml.py) compares the result with a
+  pure-Python count (duplicate Order Line, a Return exactly on the hour, Returns before `since` and after `until`).
+- Still to do: run it on AWS, cross-check with the Flink offline rows on the replay days, then retrain `return-risk`.
+
+## CI/CD
+
+[`infra/jenkins/stream-features.Jenkinsfile`](../../infra/jenkins/stream-features.Jenkinsfile): test (ruff, docstrings, Spark
+check [`check_order_snapshot_ml.py`](../../tests/spark/check_order_snapshot_ml.py)) → build the Flink ML image
+and run `tests/flink` inside the image → deploy → verify.
+
+Local (`DATA_STORAGE=minio`, MinIO + Redis in kind) and AWS (`s3`) run the same code: Kafka + the Flink ML cluster;
+[`run_stream_feature_jobs.py`](../../scripts/ml/run_stream_feature_jobs.py) cancels jobs with the same name, then submits
+the 2 PyFlink jobs. Verify: exactly 2 jobs RUNNING. Feature views are registered by the `feature-repo` job.
+
+The earlier order-lifecycle variant, which looked SKUs up in a PostgreSQL warehouse, was removed with that pipeline
+(archived in git tag `v2-archive`).
+
 <a id="on-aws-flink-sql-2026-10-30"></a>
 ## Previous version: Flink SQL + pusher on AWS (code removed)
 
@@ -214,32 +241,5 @@ The final window stops at 06-29 22:00, not 06-30 00:00. Reason: the watermark al
 the stream never ends by itself, so the later windows were never closed. Replay (still used):
 [`replay_return_events.py`](../../feature_store/replay_return_events.py),
 [`return_events_replay.sql`](../../trino/queries/ml/return_events_replay.sql).
-
-## Backfill of the history (code only, not run on AWS yet)
-
-The replay covers only a few days before the Cutoff, so `approved_returns_24h` is empty for most of the training range.
-[`backfill_sku_return_24h.py`](../../spark_jobs/gold/backfill_sku_return_24h.py) computes the earlier windows from Gold with
-the same definition as the PyFlink job (`sku_return_24h` in [`order_snapshot_ml.py`](../../spark_jobs/lib/order_snapshot_ml.py):
-one row per approved Order Line, HOP 24h sliding 1h, window end = `event_timestamp`) and writes them to
-`<offline dir>/backfill/`, which Feast reads together with the Flink parts.
-
-- `--until` = the start of the replay window, so Spark and Flink never write the same window.
-- Known edge: the Flink windows ending in the first 24 h of the replay still miss the Returns from before the replay.
-- Checked locally: [`check_order_snapshot_ml.py`](../../tests/spark/check_order_snapshot_ml.py) compares the result with a
-  pure-Python count (duplicate Order Line, a Return exactly on the hour, Returns before `since` and after `until`).
-- Still to do: run it on AWS, cross-check with the Flink offline rows on the replay days, then retrain `return-risk`.
-
-## CI/CD
-
-[`infra/jenkins/stream-features.Jenkinsfile`](../../infra/jenkins/stream-features.Jenkinsfile): test (ruff, docstrings, Spark
-check [`check_order_snapshot_ml.py`](../../tests/spark/check_order_snapshot_ml.py)) → build the Flink ML image
-and run `tests/flink` inside the image → deploy → verify.
-
-Local (`DATA_STORAGE=minio`, MinIO + Redis in kind) and AWS (`s3`) run the same code: Kafka + the Flink ML cluster;
-[`run_stream_feature_jobs.py`](../../scripts/ml/run_stream_feature_jobs.py) cancels jobs with the same name, then submits
-the 2 PyFlink jobs. Verify: exactly 2 jobs RUNNING. Feature views are registered by the `feature-repo` job.
-
-The earlier order-lifecycle variant, which looked SKUs up in a PostgreSQL warehouse, was removed with that pipeline
-(archived in git tag `v2-archive`).
 
 [Section index](README.md) · [Main index](../README.md)

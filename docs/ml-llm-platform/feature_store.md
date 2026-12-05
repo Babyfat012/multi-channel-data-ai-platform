@@ -55,9 +55,7 @@ Note: at this point the offline store of `sku_return_24h` is still empty. A succ
 were registered; it does not prove that the stream pusher wrote data. The stream run has its own evidence: [Streaming Feature](stream_features.md).
 
 <details>
-<summary>Reference: design, development guide and earlier runs on kind / Docker Compose</summary>
-
-Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
+<summary>Reference: design and development guide</summary>
 
 ### A/B batch publication (design implemented in code, not yet run on AWS)
 
@@ -121,7 +119,7 @@ of old releases are kept on S3 for traceability; the S3 cleanup policy and the t
 ## Feature store (Feast) — ML Platform step 2
 
 The Airflow pipeline builds OFFLINE features, loads a separate ONLINE batch copy, reconciles it, then publishes it.
-The evidence below records the old incremental flow, which predates the A/B publication mechanism (the new A/B mechanism exists in code but has not run on AWS).
+The [History](#history) section records the earlier flow, which predates the A/B publication mechanism (the A/B mechanism exists in code but has not run on AWS).
 
 ## Data path
 
@@ -273,7 +271,14 @@ kind delete cluster --name platform        # Redis does not keep data; rerun the
 docker compose --profile spark --profile airflow down
 ```
 
-## Evidence
+</details>
+
+## History
+
+<details>
+<summary>Earlier runs on kind / Docker Compose</summary>
+
+Runs in this section were recorded on a kind cluster and Docker Compose before or alongside the AWS deployment; each keeps its date and data scope. AWS results are in the section above.
 
 Run on kind with the earlier incremental flow (fixture of 15 orders / 2 SKUs, Cutoff 2026-06-01):
 
