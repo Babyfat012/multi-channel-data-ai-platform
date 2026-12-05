@@ -379,7 +379,7 @@ def test_agent_pipelines_pass_eval_skus_for_pipeline_a():
         assert "string(name: 'EVAL_SKUS'" in text and 'EVAL_SKUS = "${params.EVAL_SKUS}"' in text
     from scripts.llm.eval_agent_ci import DEFAULT_SKUS
 
-    assert DEFAULT_SKUS.startswith("sku-00001,") and DEFAULT_SKUS.endswith(",sku-00012")
+    assert DEFAULT_SKUS.startswith("APP-00001,") and DEFAULT_SKUS.endswith(",APP-00012")
 
 
 def test_only_the_approval_pipeline_sets_production():
@@ -746,7 +746,7 @@ def test_feature_repo_checks_and_applies_the_last_good_definitions_on_failure():
     assert "cleanup { sh 'rm -f .env' }" in text
     # The checked SKU must exist on the target: AWS reads the SKUs of the five-Channel data.
     assert "'-e', 'seller_sku=${CHECK_SKU}'" in text
-    assert "env.PLATFORM_EVAL_SKUS.split(',')[0].trim() : 'sku-00001'" in text
+    assert "env.PLATFORM_EVAL_SKUS.split(',')[0].trim() : 'APP-00001'" in text
 
 
 def serving_views():

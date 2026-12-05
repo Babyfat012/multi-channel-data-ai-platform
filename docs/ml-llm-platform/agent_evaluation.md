@@ -147,7 +147,7 @@ The wrapper does the following:
 
 1. Read the key from `vault_env.sh agentgateway`.
 2. Port-forward the Feature API `18000:8000` (ns `serving-api`), the gateway `18300:3000`, and for `predict` KServe `18100:80` (change with `EVAL_FEATURE_PORT`/`EVAL_GATEWAY_PORT`/`EVAL_PREDICT_PORT` if needed).
-3. Call `python3 -m ml.agent_eval` with all 12 codes from `sku-00001` to `sku-00012`, `--min-accuracy 0.95`, `--out out/agent-eval.jsonl`.
+3. Call `python3 -m ml.agent_eval` with the 12 codes `APP-00001` to `APP-00012` (or `EVAL_SKUS`), `--min-accuracy 0.95`, `--out out/agent-eval.jsonl`.
 
 HTTP (unencrypted) is only used on loopback through port-forward, so it does not depend on the node IP or the development machine's local cert. When calling HTTPS directly, the harness still verifies the CA as before.
 

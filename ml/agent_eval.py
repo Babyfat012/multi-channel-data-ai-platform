@@ -6,7 +6,7 @@ three-field JSON; without JSON the prose is parsed and a number must sit next to
 coordinator agent is graded on routing only (calls the right sub-agent tool, gives a final answer): the 1.5B model
 often drops digits when copying, and numeric correctness is covered by each sub-agent's eval. PASS when the labeled
 line count, returned line count and 90-day return rate are all CORRECT. Accuracy below threshold ⇒ exit code 1 ⇒ CI marks the build red after an agent deploy.
-Run: `python -m ml.agent_eval --agent data-agent --skus sku-00001,sku-00002 --min-accuracy 0.6`.
+Run: `python -m ml.agent_eval --agent data-agent --skus APP-00001,APP-00002 --min-accuracy 0.6`.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import urllib.request
 import uuid
 
 NUMBER = re.compile(r"(?<![\w.])-?\d+(?:[.,]\d+)?%?")
-# SKU ids are letters-digits: local `sku-00001`, the five-Channel data on AWS `APP-00042`; digits in an id are not answers.
+# SKU ids are letters-digits (`APP-00042`; older runs used `sku-00001`); digits in an id are not answers.
 SKU_ID = re.compile(r"\b[A-Za-z]+-\d+\b")
 # Time windows ("last 90 days", "24 hours") are context, not values to grade.
 WINDOW = re.compile(r"\b\d+[- ]?(?:days?|hours?)\b", re.IGNORECASE)

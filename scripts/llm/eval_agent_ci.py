@@ -20,7 +20,8 @@ import urllib.request
 
 from scripts.common import ROOT, env, kubectl, tee, vault_secret
 
-DEFAULT_SKUS = ",".join(f"sku-{n:05d}" for n in range(1, 13))
+# APP-00001..APP-00012 exist in every generator config (even configs/small.yaml: 12 APP SKUs).
+DEFAULT_SKUS = ",".join(f"APP-{n:05d}" for n in range(1, 13))
 MIN_ACCURACY = "0.95"
 
 

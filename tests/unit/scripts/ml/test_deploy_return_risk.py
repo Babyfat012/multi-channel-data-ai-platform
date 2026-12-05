@@ -39,4 +39,4 @@ def test_serves_checks_every_live_pod_and_the_answer(monkeypatch, pods, answered
     monkeypatch.setattr(deploy.urllib.request, "urlopen", urlopen)
     assert deploy.serves([], "5", IMAGE, "http://x/predict") is ok
     if sent:  # a request only goes out once the pods are right; it must be a valid order line
-        assert sent[0]["instances"][0]["seller_sku"] == "sku-00001"
+        assert sent[0]["instances"][0]["seller_sku"] == "APP-00001"

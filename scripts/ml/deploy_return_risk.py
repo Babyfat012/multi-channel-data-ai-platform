@@ -8,7 +8,7 @@ version (otherwise exit 1). Needs the MLflow client:
 
 Env: MODEL_VERSION (deploy this version, bypassing the production gate: infra smoke tests only),
 PLATFORM_STORAGE=minio (kind, default) | s3 (EKS: KCTX, REGISTRY=ECR, LAKEHOUSE_BUCKET, AWS_REGION),
-TRAIN_IMAGE, TAG, MLFLOW_TRACKING_URI / MLFLOW_PORT, CHECK_SKU (sku-00001). Values exported in the shell win over .env.
+TRAIN_IMAGE, TAG, MLFLOW_TRACKING_URI / MLFLOW_PORT, CHECK_SKU (APP-00001). Values exported in the shell win over .env.
 """
 
 import hashlib
@@ -142,7 +142,7 @@ def serves(kc: list[str], version: str, image: str, url: str) -> bool:
     if images != {image}:
         print(f"predictor images {sorted(images)}, want {image}", file=sys.stderr)
         return False
-    body = json.dumps({"instances": [check_order(os.environ.get("CHECK_SKU") or "sku-00001")]})
+    body = json.dumps({"instances": [check_order(os.environ.get("CHECK_SKU") or "APP-00001")]})
     request = urllib.request.Request(url, body.encode(), {"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:

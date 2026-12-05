@@ -6,7 +6,7 @@ from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 MAX_SKUS = 100
 
-# The real form is `sku-00001`; allow a wider pattern so other Channels still pass, but block odd characters.
+# The real form is `APP-00042`; allow a wider pattern so other Channels still pass, but block odd characters.
 SellerSku = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,64}$")]
 # Long decimals (0.16980269175486737) get masked as <PHONE_NUMBER> by the agentgateway phoneNumber guardrail
 # in the Agent's answer ⇒ round to 4 digits, still enough to rank SKUs.

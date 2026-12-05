@@ -40,7 +40,7 @@ CHANNELS = ("amazon", "walmart", "shopify", "tiktok_shop", "shopee")
 # Same limits the Web API enforced before it handed /predict to KServe. Plain checks, no pydantic: the
 # image has it, but the unit-test environment and CI do not.
 TEXT_RULES = {
-    # The real form is `sku-00001`; wider so other Channels still pass, but odd characters are blocked.
+    # The real form is `APP-00042`; wider so other Channels still pass, but odd characters are blocked.
     "seller_sku": re.compile(r"[A-Za-z0-9_.-]{1,64}"),
     # Ship-to country (ISO-2): present in the source files of all five Channels; required, never imputed.
     "country": re.compile(r"[A-Z]{2}"),
