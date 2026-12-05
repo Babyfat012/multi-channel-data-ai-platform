@@ -1,7 +1,7 @@
-// CD return-risk model (diagram D11 → D13): show challenger vs champion → ML Engineer approves → move MLflow alias
+// CD return-risk model (diagram D12 → D11 → D9): show challenger vs champion → ML Engineer approves → move MLflow alias
 // `production` → deploy KServe (scripts/ml/deploy_return_risk.py reads that alias). Training (KFP) only sets
 // `challenger`; this pipeline is the ONLY writer of `production`, and disableConcurrentBuilds keeps it single.
-// Rollback (decision 9): the deploy checks that the predictor serves the new version (image + one /predict). If the
+// Rollback: the deploy checks that the predictor serves the new version (image + one /predict). If the
 // deploy fails, `production` goes back to the version it replaced (tag previous_production) and that one is deployed
 // again with the same DEPLOY_SH; the build stays failed.
 

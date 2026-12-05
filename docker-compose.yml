@@ -461,7 +461,7 @@ services:
   # CDC for the Walmart source table. Kafka Connect uses its own internal topics to keep
   # config and offsets across container restarts.
   debezium-connect:
-    image: quay.io/debezium/connect:3.4
+    image: quay.io/debezium/connect:3.4.3.Final
     profiles: [cdc]
     depends_on:
       kafka: {condition: service_healthy}

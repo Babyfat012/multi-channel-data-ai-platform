@@ -165,7 +165,7 @@ services:
       # ML: Feast reads/writes real S3 via the IAM role; online Redis is a NodePort on EKS; cutoff of the Gold ML exports.
       AIRFLOW_VAR_PLATFORM_FEAST_ROOT: s3://${LAKEHOUSE_BUCKET}/feature-store
       AIRFLOW_VAR_PLATFORM_FEAST_REDIS: ${PLATFORM_FEAST_REDIS:-}
-      # RAG (phase 4): documents + chunks on the S3 lakehouse; pgvector is a NodePort on an EKS node (Ansible -e rag_pg).
+      # RAG: documents + chunks on the S3 lakehouse; pgvector is a NodePort on an EKS node (Ansible -e rag_pg).
       AIRFLOW_VAR_PLATFORM_RAG_ROOT: s3://${LAKEHOUSE_BUCKET}/rag
       AIRFLOW_CONN_PLATFORM_RAG_PG: ${PLATFORM_RAG_PG_CONN:?PLATFORM_RAG_PG_CONN_required}
       AIRFLOW_VAR_PLATFORM_ML_CUTOFF: "2026-06-30T00:00:00Z"
@@ -276,7 +276,7 @@ services:
       DATA_SOURCE_PASS: ${POSTGRES_PASSWORD}
     ports:
       - "${PLATFORM_PRIVATE_IP:?PLATFORM_PRIVATE_IP_required}:9187:9187"
-  # Jenkins on EC2 (phase 5): builds in place, deploys compose in place, pushes to ECR + deploys to EKS via the EC2 IAM role.
+  # Jenkins on EC2: builds in place, deploys compose in place, pushes to ECR + deploys to EKS via the EC2 IAM role.
   # Listens on loopback only (host network) ⇒ UI via tunnel 8090. Jobs clone GitHub main (rsync does not carry .git).
   jenkins:
     environment:

@@ -80,7 +80,7 @@ resource "aws_vpc_security_group_ingress_rule" "data_to_redis" {
   description                  = "Data Platform Airflow to Feast Redis NodePort"
 }
 
-# Wave 4: Airflow on EC2 (ml_rag_ingest) writes embeddings to pgvector NodePort 30432 (infra/k8s/rag/pgvector.yaml).
+# Airflow on EC2 (ml_rag_ingest) writes embeddings to pgvector NodePort 30432 (infra/k8s/rag/pgvector.yaml).
 resource "aws_vpc_security_group_ingress_rule" "data_to_pgvector" {
   security_group_id            = aws_eks_cluster.apps.vpc_config[0].cluster_security_group_id
   referenced_security_group_id = data.terraform_remote_state.data.outputs.data_security_group_id
@@ -90,7 +90,7 @@ resource "aws_vpc_security_group_ingress_rule" "data_to_pgvector" {
   description                  = "Data Platform Airflow to RAG pgvector NodePort"
 }
 
-# Jenkins on EC2 (wave 5): the EC2 role enters the cluster via the private endpoint with group `platform-ci` and NO AWS access
+# Jenkins on EC2: the EC2 role enters the cluster via the private endpoint with group `platform-ci` and NO AWS access
 # policy. Real permissions live in infra/k8s/ci/rbac.yaml: full access only inside a few CI deploy namespaces (kagent's Agent/RemoteMCPServer
 # are CRDs, which the AWS Edit policy does not cover).
 data "aws_iam_role" "data_vm" {

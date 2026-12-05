@@ -2,6 +2,7 @@
 # "Live orders / 5 min" dashboard. Role grafana_ro can only SELECT schema ops of DB platform_ops
 # (scripts/data/run_ops_order_counts.py). Password: Secret grafana-postgres-ro, made by deploy_observability from
 # GRAFANA_RO_PASSWORD; optional, so Grafana still starts without it (the datasource then fails to connect).
+# __PLATFORM_PRIVATE_IP__ is filled in by deploy_observability from env PLATFORM_PRIVATE_IP.
 # Helm merges maps but replaces lists, so the three datasources of grafana-values.yaml are repeated here.
 envValueFrom:
   GRAFANA_RO_PASSWORD:
@@ -18,7 +19,7 @@ datasources:
         uid: platform-ops
         type: grafana-postgresql-datasource
         access: proxy
-        url: 10.42.0.151:5432
+        url: __PLATFORM_PRIVATE_IP__:5432
         user: grafana_ro
         jsonData: {database: platform_ops, sslmode: disable, postgresVersion: 1500, timescaledb: false}
         secureJsonData: {password: $GRAFANA_RO_PASSWORD}

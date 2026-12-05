@@ -10,7 +10,7 @@ spec:
   scaleTargetRef:
     name: coordinator
   minReplicaCount: 2
-  maxReplicaCount: 3   # local 14 GB; raise on GKE
+  maxReplicaCount: 3   # local 14 GB; raise on EKS
   triggers:
     - type: prometheus
       metadata:

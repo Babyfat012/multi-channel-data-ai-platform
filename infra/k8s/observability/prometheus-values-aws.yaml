@@ -1,17 +1,18 @@
 # EKS only (deploy_observability loads it when KCTX is not kind-*): Prometheus pulls exporters on
-# EC2 over private IP (SG opens 9100/9187 from the cluster SG). No Alertmanager: rules show on the Alerts page of
+# EC2 over private IP (SG opens 9100/9187 from the cluster SG). __PLATFORM_PRIVATE_IP__ is filled in by
+# deploy_observability from env PLATFORM_PRIVATE_IP. No Alertmanager: rules show on the Alerts page of
 # Prometheus/Grafana. Limitation: nobody is notified unless the page is open; prod adds Alertmanager + mail.
 extraScrapeConfigs: |
   - job_name: ec2-node
-    static_configs: [{targets: ["10.42.0.151:9100"]}]
+    static_configs: [{targets: ["__PLATFORM_PRIVATE_IP__:9100"]}]
   - job_name: ec2-postgres
-    static_configs: [{targets: ["10.42.0.151:9187"]}]
+    static_configs: [{targets: ["__PLATFORM_PRIVATE_IP__:9187"]}]
   # Flink Prometheus reporter on EC2 (jobmanager 9249, taskmanager 9250). Not named ec2-*: EC2ExporterDown stays quiet
   # until the streaming stack runs on EC2 (separate deploy step); the Flink rules below need these series to fire.
   - job_name: flink-jobmanager
-    static_configs: [{targets: ["10.42.0.151:9249"]}]
+    static_configs: [{targets: ["__PLATFORM_PRIVATE_IP__:9249"]}]
   - job_name: flink-taskmanager
-    static_configs: [{targets: ["10.42.0.151:9250"]}]
+    static_configs: [{targets: ["__PLATFORM_PRIVATE_IP__:9250"]}]
 serverFiles:
   alerting_rules.yml:
     groups:

@@ -1,4 +1,4 @@
-"""Release local images to a registry: kind (localhost:5001), ECR or Artifact Registry.
+"""Release local images to a registry: kind (localhost:5001) or ECR.
 
     REGISTRY=localhost:5001 TAG=<sha> python3 -m scripts.shared.push_images platform-feature-api:<source-tag> [...]
 

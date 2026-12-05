@@ -585,21 +585,22 @@ def test_wave2_vault_ingress_and_letsencrypt_for_eks():
     )
 
 
-def test_wave2_prometheus_pulls_ec2_exporters_with_alerts():
+def test_wave2_prometheus_pulls_ec2_exporters_with_alerts(monkeypatch):
     """EC2 exporters are only open to the cluster SG; Ansible enables them; up/disk/slot rules are loaded only on EKS."""
     variables = (ROOT / "infra/aws/kubernetes/variables.tf").read_text()
     assert "contains([5432, 8181, 5050, 8200, 9100, 9187], p)" in variables
     tasks = (ANSIBLE / "roles/app/tasks/main.yml").read_text()
     assert "spark-worker-2 airflow node-exporter postgres-exporter" in tasks
-    values = yaml.safe_load(
-        (ROOT / "infra/k8s/observability/prometheus-values-aws.yaml").read_text()
-    )
+    from scripts.shared.deploy_observability import values as chart_values
+
+    monkeypatch.setenv("PLATFORM_PRIVATE_IP", "10.42.0.7")
+    values = yaml.safe_load(chart_values("platform-apps", "prometheus")[1])
     jobs = yaml.safe_load(values["extraScrapeConfigs"])
     assert {j["job_name"]: j["static_configs"][0]["targets"] for j in jobs} == {
-        "ec2-node": ["10.42.0.151:9100"],
-        "ec2-postgres": ["10.42.0.151:9187"],
-        "flink-jobmanager": ["10.42.0.151:9249"],
-        "flink-taskmanager": ["10.42.0.151:9250"],
+        "ec2-node": ["10.42.0.7:9100"],
+        "ec2-postgres": ["10.42.0.7:9187"],
+        "flink-jobmanager": ["10.42.0.7:9249"],
+        "flink-taskmanager": ["10.42.0.7:9250"],
     }
     rules = {
         r["alert"]: r["expr"]
@@ -612,12 +613,16 @@ def test_wave2_prometheus_pulls_ec2_exporters_with_alerts():
     assert "confirmed_flush_lsn > 1073741824" in rules["PostgresSlotWalRetained"]
     assert rules["FlinkStreamingJobsNotRunning"] == "flink_jobmanager_numRunningJobs < 2"
     assert "numberOfCompletedCheckpoints[10m]) == 0" in rules["FlinkNoCheckpoint"]
-    from scripts.shared.deploy_observability import values as chart_values
-
+    assert "10.42.0.7:5432" in chart_values("platform-apps", "grafana")[1]
     for chart in ("prometheus", "grafana"):
-        aws_file = f"infra/k8s/observability/{chart}-values-aws.yaml"
-        assert aws_file not in chart_values("kind-platform", chart)
-        assert chart_values("platform-apps", chart)[-2:] == ["-f", aws_file]
+        assert chart_values("kind-platform", chart) == (
+            ["-f", f"infra/k8s/observability/{chart}-values.yaml"],
+            None,
+        )
+        assert chart_values("platform-apps", chart)[0][-2:] == ["-f", "-"]
+    monkeypatch.delenv("PLATFORM_PRIVATE_IP")
+    with pytest.raises(SystemExit, match="PLATFORM_PRIVATE_IP is required"):
+        chart_values("platform-apps", "prometheus")
 
 
 def test_letsencrypt_first_issue_opens_then_closes_each_route():

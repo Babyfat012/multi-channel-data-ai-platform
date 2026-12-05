@@ -3,7 +3,7 @@ data "aws_caller_identity" "current" {}
 
 resource "aws_s3_bucket" "data" {
   for_each = toset(["raw", "lakehouse"])
-  # S3 names are globally unique: append the account ID, like project_id on GCP.
+  # S3 names are globally unique: append the account ID.
   bucket        = "${var.name_prefix}-${data.aws_caller_identity.current.account_id}-${each.value}"
   force_destroy = var.force_destroy
 }

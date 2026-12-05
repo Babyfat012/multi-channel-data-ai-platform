@@ -6,7 +6,7 @@ resource "aws_vpc" "data_platform" {
   tags                 = { Name = "${var.name_prefix}-data-platform-vpc" }
 }
 
-# First /24 for milestone 1; milestone 2 (EKS) adds a subnet in another AZ within the same /16.
+# First /24 (EC2 + EKS); kubernetes_secondary below adds the second AZ that EKS requires, within the same /16.
 resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.data_platform.id
   cidr_block              = "10.42.0.0/24"

@@ -1,12 +1,13 @@
-"""List the images/services/profiles actually shipped (local and the GCP overlay) from `docker compose config`.
+"""List the images/services/profiles actually shipped (local and the AWS overlay) from `docker compose config`.
 
 Per service: image, build Dockerfile, profiles, ports (with host_ip), RAM/CPU limits; for images present
 on the machine, also digest, size and build date via `docker image inspect`. No pull, no network.
 
     .venv/bin/python scripts/evidence/inspect_docker_images.py --output docs/evidence/docker-inventory-local.json
-    RAW_BUCKET=x LAKEHOUSE_BUCKET=y PLATFORM_SPARK_PACKAGES_GCP=z .venv/bin/python scripts/evidence/inspect_docker_images.py \\
-        -f docker-compose.yml -f docker-compose.gcp.yml --profile catalog --profile spark --profile airflow \\
-        --output docs/evidence/docker-inventory-gcp.json
+    AWS_REGION=x RAW_BUCKET=x LAKEHOUSE_BUCKET=x IMAGE_REGISTRY=x PLATFORM_PRIVATE_IP=127.0.0.1 PLATFORM_RAG_PG_CONN=x \\
+    PLATFORM_SPARK_PACKAGES_AWS=x .venv/bin/python scripts/evidence/inspect_docker_images.py \\
+        -f docker-compose.yml -f docker-compose.aws.yml --profile catalog --profile spark --profile airflow \\
+        --output docs/evidence/docker-inventory-aws.json
 """
 
 from __future__ import annotations

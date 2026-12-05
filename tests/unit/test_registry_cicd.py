@@ -617,7 +617,7 @@ def stage_names(text):
     ],
 )
 def test_agent_jobs_restore_the_release_that_ran_before(job, deploy, smoke):
-    """Decision 9: keep the running release before the first change, put it back on failure. The prompt revert runs
+    """Rollback: keep the running release before the first change, put it back on failure. The prompt revert runs
     first (it compares the ConfigMap with the saved prompts); `stable` moves only after every check, so the allowlist
     of `stable` is the one to go back to."""
     text = read(f"infra/jenkins/{job}.Jenkinsfile")
@@ -707,7 +707,7 @@ def test_agent_release_script_puts_back_only_what_changed(tmp_path):
 
 
 def test_return_risk_deploy_failure_puts_the_previous_model_back():
-    """Decision 9: the deploy checks what the predictor serves; if it fails, production goes back to the version it
+    """Rollback: the deploy checks what the predictor serves; if it fails, production goes back to the version it
     replaced and the SAME DEPLOY_SH deploys it; .env lives until the rollback is done."""
     text = read("infra/jenkins/return-risk.Jenkinsfile")
     stage = text.split("stage('Deploy model')")[1]
@@ -759,7 +759,7 @@ def serving_views():
 
 
 def test_llm_serving_rolls_back_qwen_and_epp_only_for_deploy_or_smoke():
-    """Decision 9: revisions kept before Deploy; Deploy/Smoke failing undoes qwen + epp; the A/B gate handles B."""
+    """Rollback: revisions kept before Deploy; Deploy/Smoke failing undoes qwen + epp; the A/B gate handles B."""
     text = read("infra/jenkins/llm-serving.Jenkinsfile")
     deploy = text.split("stage('Deploy llama.cpp + llm-d EPP')")[1].split("stage(")[0]
     assert (

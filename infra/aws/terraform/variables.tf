@@ -82,7 +82,7 @@ variable "enable_budget" {
 }
 
 variable "budget_email" {
-  description = "Unlike GCP, AWS does not email anyone automatically; set the recipient when enabling the budget."
+  description = "AWS does not email anyone automatically; set the recipient when enabling the budget."
   type        = string
   default     = null
 }

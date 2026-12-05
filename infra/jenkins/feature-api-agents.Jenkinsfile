@@ -1,7 +1,7 @@
 // CI/CD MCP server + Agent: test → build image Feature API (MCP tool) → helm --atomic
 // → sync system prompts from Langfuse → deploy Agents that use those MCP tools → smoke test via agentgateway. Secrets in Vault (secret/platform/*); Jenkins only holds
 // the read-only token `vault-ci-token` and `kind-kubeconfig`.
-// Rollback (decision 9): the running release is kept before Deploy (3 Helm revisions, the two agents, the prompts
+// Rollback: the running release is kept before Deploy (3 Helm revisions, the two agents, the prompts
 // ConfigMap). A failure after Deploy started puts it back and re-applies the gateway allowlist of the `stable` versions;
 // the build stays failed. `stable` moves only after every check passed, so it always names the release to go back to.
 RELEASE = 'helm/feature-api helm/policy-api helm/mcp-server configmap/agent-prompts agent/data-agent agent/model-agent'
@@ -61,7 +61,6 @@ pipeline {
           sh '''
             set +x
             if [ "$PLATFORM_STORAGE" = minio ]; then eval "$(scripts/shared/vault_env.sh minio)"; fi
-            set +x
             eval "$(scripts/shared/vault_env.sh postgres)"
             if [ "$PLATFORM_STORAGE" = s3 ]; then
               # Enable RAG (registry already on S3); without it policy-api never gets Ready and the release rolls back.

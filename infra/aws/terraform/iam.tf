@@ -33,13 +33,13 @@ resource "aws_iam_role_policy" "buckets" {
   policy = data.aws_iam_policy_document.buckets.json
 }
 
-# AWS managed policy for the SSM agent; replaces IAP + OS Login on GCP.
+# AWS managed policy for the SSM agent (shell access without SSH).
 resource "aws_iam_role_policy_attachment" "ssm" {
   role       = aws_iam_role.vm.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
-# The "wrapper" that attaches the role to EC2; GCP has no such layer.
+# The "wrapper" that attaches the role to EC2.
 resource "aws_iam_instance_profile" "vm" {
   name = "${var.name_prefix}-data-platform-vm"
   role = aws_iam_role.vm.name

@@ -106,7 +106,7 @@ def main() -> None:
         },
         root,
     )
-    # agentgateway's agent key comes from the k8s Secret made by its Helm chart; skipped while the cluster lacks it.
+    # agentgateway's agent key comes from the k8s Secret made by scripts/llm/deploy_agents.py; skipped while the cluster lacks it.
     # On EC2, rerun this AFTER setup_jenkins (the Jenkins container holds the EKS kubeconfig).
     encoded = run(
         [

@@ -2,7 +2,7 @@
 FROM flink:1.20.3-scala_2.12-java17
 
 # SQL Kafka connector compatible with Flink 1.20, shared by the client and the TaskManager.
-# JDBC + driver PostgreSQL: lookup join line_id → SKU cho stream feature (ML Platform).
+# JDBC + PostgreSQL driver: sink of ops-order-counts into Postgres (flink_jobs/ops/order_counts_window.sql).
 RUN wget -q -P /opt/flink/lib \
     https://repo.maven.apache.org/maven2/org/apache/flink/flink-sql-connector-kafka/3.4.0-1.20/flink-sql-connector-kafka-3.4.0-1.20.jar \
     https://repo.maven.apache.org/maven2/org/apache/flink/flink-connector-jdbc/3.3.0-1.20/flink-connector-jdbc-3.3.0-1.20.jar \

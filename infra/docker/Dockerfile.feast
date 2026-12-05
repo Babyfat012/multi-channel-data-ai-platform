@@ -1,4 +1,5 @@
-# Small Feast image for the ML Platform (stream feature pusher; later reused by train/serve steps).
+# Small Feast/Kafka tooling image for one-off `docker compose run --rm feast-tools` commands (feast CLI,
+# replay_return_events.py); see the feast-tools service in docker-compose.yml.
 FROM python:3.12-slim
 RUN pip install --no-cache-dir "feast[redis,aws]==0.66.0" "s3fs==2026.9.0" "confluent-kafka==2.15.1"
 COPY feature_store /opt/feature_store

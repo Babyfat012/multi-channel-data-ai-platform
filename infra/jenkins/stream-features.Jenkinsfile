@@ -55,7 +55,7 @@ pipeline {
       steps {
         sh 'uv sync --frozen'
         sh 'uv run ruff format --check feature_store ml flink_jobs tests/flink && uv run ruff check feature_store ml flink_jobs tests/flink'
-        // Feast logic + view definitions; Spark tests for daily features run in the Airflow image.
+        // Docstring check here; the Spark check of the daily ML snapshot runs in the Airflow image (no network, read-only).
         sh 'uv run pytest -q tests/unit/test_docstrings.py'
         sh '''docker run --rm --network none --read-only --tmpfs /tmp:rw,exec,size=1g \
               --mount type=bind,src=$PWD,dst=/workspace,readonly --entrypoint python \

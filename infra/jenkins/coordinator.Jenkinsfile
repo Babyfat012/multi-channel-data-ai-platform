@@ -1,7 +1,7 @@
 // CI/CD Coordinator Agent: check manifest → prompt from Langfuse → register candidate → deploy → eval → promote to stable
 // in agentregistry → agent card via the A2A gateway.
 // Gateway API key taken from Vault (secret/platform/agentgateway) via the read-only token `vault-ci-token`.
-// Rollback (decision 9): the running Coordinator and the prompts ConfigMap are kept before the prompts sync; a failure
+// Rollback: the running Coordinator and the prompts ConfigMap are kept before the prompts sync; a failure
 // after that puts both back (the ConfigMap is shared by the 3 agents, so all of it). The build stays failed.
 RELEASE = 'configmap/agent-prompts agent/coordinator'
 

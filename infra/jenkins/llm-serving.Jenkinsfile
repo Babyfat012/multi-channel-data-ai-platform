@@ -2,7 +2,7 @@
 // agentgateway (infra/k8s/agents/llm.yaml, ab-llm-small.yaml, agentgateway.yaml). Started by a green ci (D4).
 // Deploy → Smoke (EPP sees every replica, one chat through gateway → EPP) → A/B gate (keep B only if it wins: scale B up,
 // eval A and B on the same SKUs, record keep/drop in agentregistry, B in or out of the gateway split, scale B down if it lost).
-// Rollback (decision 9): the revisions of deploy/qwen and deploy/epp are kept before Deploy; a failure in Deploy or Smoke
+// Rollback: the revisions of deploy/qwen and deploy/epp are kept before Deploy; a failure in Deploy or Smoke
 // rolls each one that changed back to its kept revision. A losing branch B is handled by the A/B gate itself (scaled to 0),
 // so a failure there rolls nothing back. The build stays failed.
 

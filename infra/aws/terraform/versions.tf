@@ -11,7 +11,7 @@ terraform {
 
 provider "aws" {
   region = var.region
-  # Common tags for every resource, replacing labels on GCP.
+  # Common tags for every resource.
   default_tags {
     tags = var.tags
   }

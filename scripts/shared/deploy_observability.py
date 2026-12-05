@@ -2,12 +2,14 @@
 Grafana (views all three, with the PLATFORM dashboard). Safe to rerun.
 
     python3 -m scripts.shared.deploy_observability          (KCTX, default kind-platform)
+
+EKS also needs PLATFORM_PRIVATE_IP (EC2 private IP): terraform -chdir=infra/aws/terraform output -raw data_private_ip
 """
 
 import os
 import secrets
 
-from scripts.common import ROOT, apply, kubectl, run, succeeds
+from scripts.common import ROOT, apply, env, kubectl, run, succeeds
 
 VALUES = "infra/k8s/observability"
 REPOS = {
@@ -18,12 +20,14 @@ REPOS = {
 }
 
 
-def values(kctx: str, chart: str) -> list[str]:
-    """EKS adds `<chart>-values-aws.yaml` (EC2 scrape + alert rules, EC2 Postgres datasource); kind has no EC2."""
-    files = [f"{VALUES}/{chart}-values.yaml"]
-    if not kctx.startswith("kind-"):
-        files.append(f"{VALUES}/{chart}-values-aws.yaml")
-    return [arg for f in files for arg in ("-f", f)]
+def values(kctx: str, chart: str) -> tuple[list[str], str | None]:
+    """Helm `-f` args and the stdin for them. EKS adds `<chart>-values-aws.yaml` (EC2 scrape + alert rules, EC2
+    Postgres datasource) on stdin, with the EC2 IP filled in; kind has no EC2."""
+    args = ["-f", f"{VALUES}/{chart}-values.yaml"]
+    if kctx.startswith("kind-"):
+        return args, None
+    aws = (ROOT / VALUES / f"{chart}-values-aws.yaml").read_text()
+    return [*args, "-f", "-"], aws.replace("__PLATFORM_PRIVATE_IP__", env("PLATFORM_PRIVATE_IP"))
 
 
 def main() -> None:
@@ -32,6 +36,9 @@ def main() -> None:
     kctx = os.environ.get("KCTX", "kind-platform")
     kc = kubectl(kctx)
     ns = [*kc, "-n", "observability"]
+    # Before anything changes: on EKS this stops when PLATFORM_PRIVATE_IP is missing.
+    prom_args, prom_values = values(kctx, "prometheus")
+    graf_args, graf_values = values(kctx, "grafana")
     for name, url in REPOS.items():
         run(["helm", "repo", "add", name, url], capture=True)
     run(["helm", "repo", "update"], capture=True)
@@ -81,9 +88,10 @@ def main() -> None:
             "prometheus-community/prometheus",
             "--version",
             "29.36.2",
-            *values(kctx, "prometheus"),
+            *prom_args,
             "--wait",
-        ]
+        ],
+        stdin=prom_values,
     )
     run(
         [
@@ -130,9 +138,10 @@ def main() -> None:
             "grafana/grafana",
             "--version",
             "10.5.15",
-            *values(kctx, "grafana"),
+            *graf_args,
             "--wait",
-        ]
+        ],
+        stdin=graf_values,
     )
     run([*ns, "get", "pods"])
 

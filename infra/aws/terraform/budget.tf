@@ -7,7 +7,7 @@ resource "aws_budgets_budget" "data_platform" {
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
 
-  # Credits not deducted: shows the real amount being burned, like EXCLUDE_ALL_CREDITS on GCP.
+  # Credits not deducted: shows the real amount being burned.
   cost_types {
     include_credit = false
   }
