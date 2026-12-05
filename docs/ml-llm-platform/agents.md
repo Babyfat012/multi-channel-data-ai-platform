@@ -76,6 +76,7 @@ Note: this is load on the A2A route, not load that makes the LLM run inference. 
 ### KEDA Model Agent (EKS `platform-apps`)
 
 [ScaledObject](../../infra/k8s/agents/model-agent-keda.yaml) configuration: minimum 2 pods, maximum 3; add a pod when each pod receives more than 0.5 requests/second on route `a2a-model-agent`.
+Who applies it: the Jenkins job `feature-api-agents` applies both agent ScaledObjects (`data-agent-keda.yaml`, `model-agent-keda.yaml`); `scripts.llm.deploy_agents` applies the Data Agent one. KEDA itself is installed by `scripts.shared.deploy_observability`, which must run first.
 
 How it was tested: run [`keda_scale_test.sh`](../../scripts/evidence/keda_scale_test.sh), sending 3 agent-card requests/second for 150 seconds. At each point, the script records **each pod's name suffix**.
 

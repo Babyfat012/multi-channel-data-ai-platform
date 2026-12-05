@@ -111,7 +111,9 @@ DB1/DB2 hold only batches; DB0 must never be flushed.
   `abstain=true`, `reason=feature_data_unavailable`. On a successful read the result includes the copy and Cutoff used.
 
 The writer lock **does not expire by itself**. If the writing process dies, the operator must verify that the run and the Feast child process
-have stopped before releasing the lock. The lock is not removed automatically, since that could let two writers overlap. Records and offline data
+have stopped before releasing the lock. The lock is not removed automatically, since that could let two writers overlap.
+Once both are confirmed stopped (no running `ml_feature_materialize` task in Airflow, no `feast` process left in the
+container), release it in Redis DB0: `redis-cli -n 0 DEL platform:batch-publication:writer`. Records and offline data
 of old releases are kept on S3 for traceability; the S3 cleanup policy and the threshold for data considered too old are not decided yet.
 
 

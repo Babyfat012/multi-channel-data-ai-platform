@@ -119,7 +119,9 @@ ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags smoke
 ```
 
 Expected: PLAY RECAP `failed=0`, runtime healthy, and the smoke test reads/writes Iceberg through the IAM role
-successfully. By default the playbook does not run the `smoke` tag, so both commands are needed. Common errors:
+successfully. By default the playbook does not run the `smoke` tag, so both commands are needed.
+The role `app` ends by bringing up CI: `setup_vault` → `setup_jenkins` → `setup_vault` (Vault and the CI token, Jenkins,
+then the agentgateway key copied from EKS into Vault). Add `-e enable_ci=false` to skip it. Common errors:
 `TargetNotConnected` → wait for the SSM agent, check role/Internet/region;
 `Permission denied (publickey)` → key does not match Terraform;
 `CHANGE_ME`/badly formatted secret → `ansible-vault edit group_vars/all.yml`;
@@ -231,4 +233,4 @@ After scaling the node group back to 2, do the following in order before deployi
    ```
 2. **Node IPs change:** re-run Ansible with `-e feast_redis=<node IP>:30379 -e rag_pg=<node IP>:30432`, otherwise the EC2 `.env` still points to the old IP. A NodePort is reachable through any node.
 3. **LLM:** `kubectl --context platform-apps -n llm scale deploy/qwen --replicas=1`, then wait for the rollout before running eval; without the LLM, eval scores 0.
-4. **Jenkins:** use `python3 -m scripts.shared.setup_jenkins` instead of `docker compose up jenkins` (which lacks `DOCKER_GID` and the kubeconfig); run `scripts.shared.setup_vault` first to unseal Vault. The jobs clone `main` from the public GitHub repo (`CI_GIT_REMOTE` in `docker-compose.aws.yml`); job `ci` polls it every 5 minutes, runs the tests and, when green, starts the deploy jobs whose files changed. Needs outbound HTTPS from EC2; nothing to copy by hand.
+4. **Vault and Jenkins:** the Ansible run of step 2 already unseals Vault, renews the CI token and starts Jenkins (role `app`, unless `-e enable_ci=false`). By hand, run in this order: `python3 -m scripts.shared.setup_vault` (unseal) → `python3 -m scripts.shared.setup_jenkins` → `setup_vault` again (copies the agentgateway key from EKS into Vault). Do not use `docker compose up jenkins`, which lacks `DOCKER_GID` and the kubeconfig. The jobs clone `main` from the public GitHub repo (`CI_GIT_REMOTE` in `docker-compose.aws.yml`); job `ci` polls it every 5 minutes, runs the tests and, when green, starts the deploy jobs whose files changed. Needs outbound HTTPS from EC2; nothing to copy by hand.

@@ -65,7 +65,7 @@ Returns `{"predictions": [{"seller_sku", "score", "abstain", "reason", "model_ve
 | Component | File |
 |---|---|
 | Predictor | [`ml/serve.py`](../../ml/serve.py), test [`tests/unit/test_serve.py`](../../tests/unit/test_serve.py) |
-| Image (model inside the image) | [`infra/docker/Dockerfile.serve`](../../infra/docker/Dockerfile.serve) |
+| Image (model inside the image) | [`infra/docker/Dockerfile.serve`](../../infra/docker/Dockerfile.serve); base = the training image, which `deploy_return_risk` builds from [`Dockerfile.train`](../../infra/docker/Dockerfile.train) as `platform-train:<commit>` at deploy time (or takes from `TRAIN_IMAGE`) |
 | InferenceService (RawDeployment) | [`infra/k8s/ml/return-risk.yaml`](../../infra/k8s/ml/return-risk.yaml) |
 | Deploy: MLflow alias `production` → image → kind → apply | [`scripts/ml/deploy_return_risk.py`](../../scripts/ml/deploy_return_risk.py) |
 
@@ -118,7 +118,7 @@ Checked through Prometheus (route `metrics.`): sent 5 requests of 2 rows each, p
 Prometheus counted `predictions{abstain="true"} = 10`, `errors{reason="missing_field"} = 1`, `feast_lookup_count = 5`.
 
 **Pitfall:** redeploying with the same tag `v3` leaves the kind node holding the old image for that tag, so the pod runs old code. The script
-now tags images as `v<version>-<hash of code+model>` (e.g. `v3-d18e5f42`), so each build gets its own tag.
+now tags images as `v<version>-<commit>-<hash of code+model>`, so each build gets its own tag (runs recorded here used the older `v<version>-<hash>`, e.g. `v3-d18e5f42`).
 
 </details>
 

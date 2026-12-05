@@ -149,7 +149,7 @@ The attached numbers are cosine distances, smaller means closer: Common reasons 
 
 Problems hit and fixed:
 - Feast 0.66 does not accept the `vector_len` key in `feature_store.yaml` (the length is declared on the Field).
-- Feast defaults to `sslmode=require`, but the dev pgvector does not enable TLS. So `sslmode: disable` is set (switch it back on the cloud).
+- Feast defaults to `sslmode=require`, but the dev pgvector does not enable TLS. So `sslmode: disable` is set. It stays so on AWS: the port is only reachable from EC2 inside the VPC (accepted risk, see [Security](security.md#decisions)).
 - Postgres's `retrieve_online_documents_v2` picks the right top_k results but returns them unordered. So
   `search()` re-sorts them by `distance`.
 

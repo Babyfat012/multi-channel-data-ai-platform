@@ -150,8 +150,9 @@ so KEDA controls it in the autoscaling step.
   order information), `search_policy_chunks` (RAG). The score is a ranking signal, not a probability.
 - [`coordinator.yaml`](../../../infra/k8s/agents/coordinator.yaml): two Agent-type tools (data-agent, model-agent),
   called through the gateway.
-- KEDA: [`data-agent-keda.yaml`](../../../infra/k8s/agents/data-agent-keda.yaml) (min 2, max 4, by A2A request rate
+- KEDA: [`data-agent-keda.yaml`](../../../infra/k8s/agents/data-agent-keda.yaml) (min 2, max 3, by A2A request rate
   at the gateway, read from Prometheus [`prometheus-values.yaml`](../../../infra/k8s/observability/prometheus-values.yaml)).
+  Applied by the Jenkins job `feature-api-agents` and by `scripts.llm.deploy_agents`; KEDA is installed by `scripts.shared.deploy_observability`.
 
 ### Chat test (A2A `message/send` through the gateway `/a2a/<agent>/`)
 
@@ -241,7 +242,7 @@ kagent rebuilds the Agent config (Secret <agent>/config.json)
 ## Coordinator autoscaling
 
 [`coordinator-keda.yaml`](../../../infra/k8s/agents/coordinator-keda.yaml): min 2, max 3, trigger
-`sum(rate(agentgateway_requests_total{route=~"default/a2a-coordinator(-path)?"}[1m]))`, threshold 0.5/pod.
+`sum(rate(agentgateway_requests_total{route=~"default/a2a-coordinator(-path)?"}[1m]))`, threshold 0.5/pod. Applied by the Jenkins job `coordinator`; KEDA is installed by `scripts.shared.deploy_observability`.
 Load of 3 requests/second for 150 s: **2 → 3 pods** at second 45 (0.87/pod), **3 → 2** 5 minutes after the load ended
 ([evidence](../../evidence/keda-coordinator-20261021.txt)). After measuring: ScaledObject paused at 0 to free RAM.
 

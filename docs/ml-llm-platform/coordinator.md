@@ -20,6 +20,7 @@ Its prompt, named `platform-coordinator` with label `production`, is managed in 
 ## Autoscaling on EKS
 
 [Coordinator KEDA](../../infra/k8s/agents/coordinator-keda.yaml) configuration: minimum 2 pods, maximum 3; add a pod when each pod receives more than 0.5 requests/second on route `a2a-coordinator`.
+Who applies it: the Jenkins job `coordinator` applies it with `coordinator.yaml` in stage Deploy. KEDA itself is installed by `scripts.shared.deploy_observability`, which must run first.
 
 Run [`keda_scale_test.sh`](../../scripts/evidence/keda_scale_test.sh). The log [keda-coordinator.txt](../evidence/aws/keda-coordinator.txt) shows the pod count going **2 → 3 → 2**:
 up to 3 after about 55 seconds, and back to 2 after about 8 minutes.

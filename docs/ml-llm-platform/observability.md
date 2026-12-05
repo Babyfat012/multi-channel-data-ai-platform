@@ -31,7 +31,9 @@ Jaeger receives agentgateway traces over OTLP. The example below is a trace of t
 
 **Logs.** Fluent Bit runs as a DaemonSet (one pod per node). It reads container logs, attaches the labels `namespace`, `pod`, `app`, then pushes them to Loki
 ([`fluent-bit-values.yaml`](../../infra/k8s/observability/fluent-bit-values.yaml)).
-Screenshot below: in Grafana, open Explore, select Loki, query `{namespace="feature-store"}`, 1-hour window:
+Screenshot below: in Grafana, open Explore, select Loki, query `{namespace="feature-store"}`, 1-hour window. The Feature API
+ran in namespace `feature-store` at the time; it now runs in `serving-api` (query `{namespace="serving-api"}`), and
+`feature-store` only holds Redis:
 
 ![Loki: Feature API logs on EKS; the tall bars at 23:12–23:13 are the locust load test, log lines are readyz/metrics access logs](../evidence/aws/grafana-loki-feature-store-20261030.png)
 
@@ -116,7 +118,16 @@ Runs in this section were recorded on a kind cluster and Docker Compose before o
 <!-- Purpose: observability stack (metrics, logs, traces, LLM/agent telemetry) in kind, -->
 ## Observability — ML Platform / LLM Platform
 
-Deployed with `python3 -m scripts.shared.deploy_observability` (namespace `observability`). Viewed over HTTPS + basic auth
+Deployed with `python3 -m scripts.shared.deploy_observability` (namespace `observability`). The same script installs
+KEDA 2.20.2 (namespace `keda`), whose CRDs the agent ScaledObjects, the serving-api chart and `return-risk.yaml` need, so run
+it before the agent and model jobs. On EKS it also needs the EC2 private IP, which Prometheus and Grafana use for the EC2
+exporters and the Live orders database (`__PLATFORM_PRIVATE_IP__` in the `*-values-aws.yaml` files); it stops without it:
+
+```bash
+PLATFORM_PRIVATE_IP=$(terraform -chdir=infra/aws/terraform output -raw data_private_ip) python3 -m scripts.shared.deploy_observability
+```
+
+Viewed over HTTPS + basic auth
 (the ingress from [`docs/ml-llm-platform/cicd.md`](cicd.md)) at the hosts `grafana.`, `traces.`, `metrics.` on `172-25-0-2.sslip.io:30443`.
 
 | Component | Chart / version | Role | File |

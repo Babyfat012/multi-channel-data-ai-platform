@@ -126,7 +126,7 @@ Diagram: Qwen 0.5B "B: candidate, gets 50%, kept only if it wins A/B". Before, t
 a hand-typed `kubectl scale … --replicas=0`, while `agentgateway.yaml` still split 50/50: about half the requests to
 `platform-chat` and `/a2a/data-agent-ab/` went to a branch with no pods, and the next deploy re-applied the 50/50 file.
 
-Jenkins job `llm-serving` ([`llm-serving.Jenkinsfile`](../../infra/jenkins/llm-serving.Jenkinsfile), manual; Deploy → Smoke → A/B gate), stage A/B gate, runs
+Jenkins job `llm-serving` ([`llm-serving.Jenkinsfile`](../../infra/jenkins/llm-serving.Jenkinsfile); Deploy → Smoke → A/B gate; a green `ci` starts it when `llm.yaml`, `ab-llm-small.yaml`, `agentgateway.yaml`, `ab_gate.py` or `smoke_llm_serving.py` change), stage A/B gate, runs
 [`scripts/llm/ab_gate.py`](../../scripts/llm/ab_gate.py):
 
 1. Scale B up (`llm/qwen-small`, `kagent/data-agent-b`) and evaluate A and B on the same SKUs (`eval_agent_ci`, task features).

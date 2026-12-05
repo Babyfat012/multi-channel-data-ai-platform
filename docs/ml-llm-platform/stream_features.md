@@ -141,8 +141,10 @@ check [`check_order_snapshot_ml.py`](../../tests/spark/check_order_snapshot_ml.p
 and run `tests/flink` inside the image → deploy → verify.
 
 Local (`DATA_STORAGE=minio`, MinIO + Redis in kind) and AWS (`s3`) run the same code: Kafka + the Flink ML cluster;
-[`run_stream_feature_jobs.py`](../../scripts/ml/run_stream_feature_jobs.py) cancels jobs with the same name, then submits
-the 2 PyFlink jobs. Verify: exactly 2 jobs RUNNING. Feature views are registered by the `feature-repo` job.
+[`run_stream_feature_jobs.py`](../../scripts/ml/run_stream_feature_jobs.py) stops each running job of the same name with a
+savepoint and submits the new one from it (`flink run -s`), so Kafka offsets and the 24h window/dedup state carry over and
+the topic is not read again. If the savepoint fails, the deploy stops and the old job keeps running. Only a first deploy (no
+running job) reads the topic from `earliest`. Verify: exactly 2 jobs RUNNING. Feature views are registered by the `feature-repo` job.
 
 The earlier order-lifecycle variant, which looked SKUs up in a PostgreSQL warehouse, was removed with that pipeline
 (archived in git tag `v2-archive`).

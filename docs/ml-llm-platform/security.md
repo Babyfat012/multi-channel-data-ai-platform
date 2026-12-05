@@ -8,7 +8,11 @@ The results below come from runs on AWS. They do not mean the service is up whil
 
 ## On AWS
 
-Every shared secret (passwords, keys) lives in exactly one place: the KV v2 store `secret/platform/*` in Vault. Code and the repo contain no secret values.
+Shared secrets (passwords, keys) live in the KV v2 store `secret/platform/*` in Vault. Code and the repo contain no secret values.
+Secrets a single service generates for itself stay in a k8s Secret next to it and are not in Vault: Langfuse keys
+(`observability/langfuse-env`), the Grafana admin password (`observability/grafana-admin`) and the pgvector credentials of
+the Serving API (Helm release values). The agentgateway key is generated as the k8s Secret `agentgateway` (the gateway and
+kagent read it there); `setup_vault` copies it into Vault, and CI reads only that copy.
 
 How Vault runs on AWS:
 
@@ -22,6 +26,9 @@ How Vault runs on AWS:
 | `agent-ui`, `ops-ui` | [`scripts.shared.setup_ingress`](../../scripts/shared/setup_ingress.py) generates them once, then reads them to create the htpasswd files for NGINX basic auth |
 | `postgres` | [`vault_env.sh`](../../scripts/shared/vault_env.sh), used by jobs and CI (Flink, Jenkins); never written to the repo |
 | `minio` | only used in the Compose dev setup (AWS uses an IAM role, there is no MinIO) |
+| `agentgateway` | copied from the k8s Secret by `setup_vault`; read by every Jenkins job that calls the gateway (eval, smoke, A/B gate) |
+| `jenkins` | [`scripts.shared.setup_jenkins`](../../scripts/shared/setup_jenkins.py) generates the admin password and loads it at every Jenkins start |
+| `duckdns` | [`scripts.shared.setup_letsencrypt`](../../scripts/shared/setup_letsencrypt.py) (optional Let's Encrypt via DuckDNS); run with the root token, the CI token cannot read it |
 
 The screenshot below only prints the status, secret names and version information, **not the secret values**. It shows:
 
@@ -39,7 +46,7 @@ Runs in this section were recorded on a kind cluster and Docker Compose before o
 <!-- Purpose: centralized secret management with HashiCorp Vault -->
 ## Centralized secrets — HashiCorp Vault
 
-Secrets live in **one place** (Vault) so the whole organization shares them, instead of being scattered through the code.
+Shared secrets live in **one place** (Vault) instead of being scattered through the code; service-generated ones stay in k8s Secrets (see above).
 
 ## Design
 
@@ -68,13 +75,22 @@ Secret flow: `scripts.shared.setup_vault` loads secrets from `.env` and the agen
   In exchange, after every restart Vault is **sealed** (locked), and `scripts.shared.setup_vault` must unseal it again.
 - **The unseal keys and root token** live in `out/vault/init.json` (gitignored, file mode 600). This is only acceptable
   in the dev setup. In production: auto-unseal with AWS KMS, and revoke the root token after setup.
-- **Least privilege:** CI uses a token with the `platform-read` policy, which can only read `secret/data/platform/*`; the token has a renewal period of 768 hours.
+- **Least privilege:** CI uses a token with the `platform-read` policy, which can only read the three paths CI needs:
+  `secret/data/platform/{minio,postgres,agentgateway}` (not the Jenkins admin password, the UI passwords or `duckdns`).
+- **Token renewal:** the CI token is periodic (768 hours) and reading secrets does not extend it. `vault_env.sh` renews it
+  (`renew-self`) every time a job uses it, and every `setup_vault` run renews it too. If it has already expired or was
+  revoked, `setup_vault` creates a new one in `out/vault/ci-token`; then rerun `setup_jenkins` so Jenkins loads it.
+- **pgvector without TLS (accepted risk):** the RAG pgvector on EKS runs with `sslmode: disable`
+  ([`feature_store.yaml`](../../rag/feature_store/feature_store.yaml)). Its NodePort 30432 is open only to the EC2 security
+  group, inside the VPC (`infra/aws/kubernetes/cluster.tf`), so traffic never leaves the private network. Enable TLS if it
+  is ever reached from outside the VPC.
 - Order in which scripts look for credentials: environment variables first, then Vault (if `VAULT_TOKEN` is set), and finally the `.env` file.
 
 ## After a machine restart
 
 `python3 -m scripts.shared.up_ml_base` rebuilds the shared base with one command: MinIO + PostgreSQL + Lakekeeper,
-Vault unseal, Jenkins, and reloading (materializing) Redis if Redis is empty. Reason: Redis in kind does not persist to disk; on EKS, Redis has a PVC and AOF, see [Feature Store](feature_store.md#verification-on-eks).
+Vault unseal and Jenkins; when Redis is empty it says so, and you trigger the Airflow DAG `ml_feature_materialize` to
+republish the batch features. Reason: Redis in kind does not persist to disk; on EKS, Redis has a PVC and AOF, see [Feature Store](feature_store.md#verification-on-eks).
 This script does not start the LLM or the agents.
 
 When stopping Compose services, **always name the service explicitly**. `docker compose --profile X stop` without a

@@ -21,8 +21,7 @@ ansible-vault encrypt group_vars/all.yml
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass
 # Only dags/, spark_jobs/, scripts/, trino/ changed (bind mounts): sync code, ~1 minute, no restart
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags code
-# Optional: generate sources and push them to S3, then smoke-test Iceberg write/read
-ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags source_data
+# Optional: smoke-test Iceberg write/read
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags smoke
 ```
 

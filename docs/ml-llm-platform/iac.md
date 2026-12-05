@@ -10,7 +10,8 @@ The results below come from runs on AWS; the docs do not claim the services are 
 ## Deployment scope
 
 The infrastructure is built in the Sydney region (`ap-southeast-2`) and includes: the EC2 instance running the Data Platform, two S3 buckets (raw and lakehouse), ECR and the EKS cluster `platform-apps`.
-The EC2 instance and the two EKS workers use the `r6i.xlarge` instance type. Numbers from older runs still record the instance type at the time of measurement.
+Instance types: the EC2 instance defaults to `t3.xlarge` (`variables.tf` also allows t3.2xlarge, m6i, c6i.2xlarge and r6i.xlarge, all with ≥ 16 GiB);
+the AWS runs recorded in these docs used `r6i.xlarge` for the EC2 instance and the two EKS workers. Numbers from older runs still record the instance type at the time of measurement.
 
 | Component | Code and responsibility |
 |---|---|
@@ -87,20 +88,20 @@ infra/aws/
 │   ├── iam.tf, storage.tf, budget.tf   # role, S3, cost alerts
 │   ├── outputs.tf                     # ID/bucket/region and SSM tunnel
 │   └── terraform.tfvars.example
+├── kubernetes/                       # EKS root module: cluster, nodes, identity, workload permissions
 └── ansible/
     ├── site.yml, requirements.yml
     ├── inventory.example.ini
     ├── group_vars/all.example.yml
-    └── roles/                         # base, data_disk, app, datahub, source_data, smoke
+    └── roles/                         # base, data_disk, app, datahub, smoke
 ```
 
 | Role | What it does |
 |---|---|
 | `base` | Checks Ubuntu 24.04; installs Docker/Compose, AWS CLI v2, Python venv/rsync; adds the user to the docker group |
 | `data_disk` | Finds the EBS volume by NVMe volume ID, checks/mounts the disk at `/mnt/platform-data`; does not rely on the `/dev/sdf` name on Nitro |
-| `app` | Rsyncs the repo excluding secrets/local data; renders `.env` with mode 0600, generates Fernet, builds driver/executor with the same Python; starts PostgreSQL/Lakekeeper/Spark/Airflow, bootstraps the S3 warehouse and Airflow Variables; venv `/mnt/platform-data/venv` |
+| `app` | Rsyncs the repo excluding secrets/local data; renders `.env` with mode 0600, generates Fernet, builds driver/executor with the same Python; starts PostgreSQL/Lakekeeper/Spark/Airflow, bootstraps the S3 warehouse and Airflow Variables; venv `/mnt/platform-data/venv`. Last, unless `enable_ci=false`: `setup_vault` → `setup_jenkins` → `setup_vault` (Vault + CI token, Jenkins, then the agentgateway key copied from EKS into Vault) |
 | `datahub` (default `enable_datahub: true`) | Prepares uv, the CLI `acryl-datahub==1.7.0.14`, the Compose quickstart and its own secrets with mode 0600; **does not start DataHub**. The CLI is installed for the SSH user; the live phase runs after stopping Spark/Airflow |
-| `source_data` (separate tag) | Generates fixtures or scales by dataset name; syncs to S3 without `--delete`, excluding `_truth/`; loads Walmart into PostgreSQL |
 | `smoke` (separate tag) | Checks the runtime and container identity, reads/writes S3/Iceberg before the pipeline |
 
 ## How to run and collect proof
@@ -123,11 +124,12 @@ cp group_vars/all.example.yml group_vars/all.yml
 ## Fill in the instance ID/region in the inventory; bucket/volume/repo/secrets in all.yml.
 ansible-vault encrypt group_vars/all.yml
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass
-ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags source_data
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags smoke
 ```
 
 Expected result: Terraform creates exactly the resources in the table; PLAY RECAP has `failed=0` and the smoke step succeeds.
+The playbook does not generate source data: the order exports the pipeline reads on S3 are described in
+[pipeline orchestration](../data-platform/pipeline_orchestration.md).
 Common errors (IAM, quota, SSM, key, secrets) and how to handle them: [Terraform](../shared/aws_deploy.md#terraform), [Ansible](../shared/aws_deploy.md#ansible).
 
 Local state, plan files, inventory, `.env`, secrets and the vault password must not be published.
