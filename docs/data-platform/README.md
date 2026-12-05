@@ -34,7 +34,7 @@ One generator run on AWS feeds every stage below; numbers come from the AWS run 
 | [Pipeline Orchestration](pipeline_orchestration.md) | Screenshots of the DAG graph, logs of the ingest/validate steps, and run IDs on AWS. |
 | [Data Governance](data_governance.md) | Lineage (data flow between tables) and assertions (data-checking rules) on AWS; lineage is published from pipeline metadata. |
 | [Schema Design](schema_design.md) | Zones, DESCRIBE output, and an ERD (relationship diagram) between dim and fact tables: one drawn with dbdiagram and one DBeaver screenshot with connecting lines, captured on Trino on AWS. |
-| [Trino federation and WAL CDC](trino_federation_and_cdc.md) | A federation query (one SQL statement reading several sources) and a CDC test covering all three change types create/update/delete (c/u/d). CDC under load has not been measured yet. |
+| [Novel ideas: Trino federation and WAL CDC](trino_federation_and_cdc.md) | A federation query (one SQL statement reading several sources) and a CDC test covering all three change types create/update/delete (c/u/d). CDC under load has not been measured yet. |
 
 Each page has code/config, results and screenshots with explanations. The status of each capability and the parts still missing AWS evidence are in [AWS validation status](../shared/aws_validation.md).
 

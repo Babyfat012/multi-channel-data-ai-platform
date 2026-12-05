@@ -219,6 +219,13 @@ The documentation follows the AWS deployments; each page has code/config, result
 | Shared | Domain, AWS setup/runbook, architecture decisions and code conventions | [Shared](docs/shared/README.md) |
 | Validation | AWS evidence and open gaps | [AWS validation status](docs/shared/aws_validation.md) |
 
+**Novel ideas** (tools and techniques beyond the course):
+
+| Platform | Novel idea 1 | Novel idea 2 |
+|---|---|---|
+| Data Platform | [Trino federation](docs/data-platform/trino_federation_and_cdc.md): one SQL over Iceberg on S3 and PostgreSQL | [WAL CDC with Debezium](docs/data-platform/trino_federation_and_cdc.md): every create/update/delete through Kafka |
+| ML/LLM Platform | [Agent eval harness](docs/ml-llm-platform/agent_evaluation.md): scores agent answers and gates the agent CI/CD | [Drift monitoring](docs/ml-llm-platform/drift_monitoring.md): per-Channel drift with Evidently |
+
 [Full documentation index](docs/README.md).
 
 ## Repository layout

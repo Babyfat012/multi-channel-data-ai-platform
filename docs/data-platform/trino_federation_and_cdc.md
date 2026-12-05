@@ -1,12 +1,13 @@
 # Trino Federation and CDC on AWS
 
-This page covers two additions to the platform: the idea, how it is deployed, and evidence that it runs. First,
-Trino is used to reconcile data between Iceberg on S3 and PostgreSQL in one SQL statement. Second, Debezium is used
-to keep every create/update/delete change of the source and move it through Kafka.
+This page covers the Data Platform's two **novel ideas** (tools not taught in the course): the idea, how it is deployed,
+and evidence that it runs.
+- **Novel idea 1, Trino federation:** reconcile data between Iceberg on S3 and PostgreSQL in one SQL statement.
+- **Novel idea 2, WAL CDC with Debezium:** keep every create/update/delete change of the source and move it through Kafka.
 
 ## On AWS
 
-**Part 1: cross-source queries with Trino.** Trino 483 runs on EC2 (profile `query`, listening only on loopback port
+**Novel idea 1: cross-source queries with Trino.** Trino 483 runs on EC2 (profile `query`, listening only on loopback port
 8083). The catalogs are declared in [`trino/catalog-aws/lakehouse.properties`](../../trino/catalog-aws/lakehouse.properties):
 
 - `lakehouse`: Iceberg REST (Lakekeeper) with real S3, accessed through the EC2 IAM role (no access keys).
@@ -56,7 +57,7 @@ Limitations and sources of the numbers:
 
 ## On AWS
 
-**Part 2: CDC (Change Data Capture) with Debezium.** Debezium 3.4.3, PostgreSQL, Kafka, Airflow and
+**Novel idea 2: CDC (Change Data Capture) with Debezium.** Debezium 3.4.3, PostgreSQL, Kafka, Airflow and
 Spark run with Compose on EC2 in Sydney; the Bronze Iceberg table is written to S3. The idea is to read the WAL (PostgreSQL's
 write-ahead log) to keep every create/update/delete that happens after the batch load, instead of rescanning the whole source table.
 

@@ -1,6 +1,8 @@
 # Agent Evaluation and Drift Monitoring
 
-An automated Agent eval harness and per-Channel drift monitoring, with evidence from runs on AWS.
+The ML/LLM Platform's two **novel ideas**, with evidence from runs on AWS:
+- **Novel idea 1:** an automated Agent eval harness that gates the agent CI/CD.
+- **Novel idea 2:** per-Channel drift monitoring with Evidently.
 
 | Capability | AWS result | Doc |
 |---|---|---|
