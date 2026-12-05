@@ -19,7 +19,9 @@ cp inventory.example.ini inventory.ini                 # instance_id, region
 cp group_vars/all.example.yml group_vars/all.yml       # Terraform outputs + secrets
 ansible-vault encrypt group_vars/all.yml
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass
-# Only dags/, spark_jobs/, scripts/, trino/ changed (bind mounts): sync code, ~1 minute, no restart
+# Only dags/, spark_jobs/, scripts/, trino/ changed (bind mounts): sync code, ~1 minute, no restart.
+# Only for the Airflow Ansible started from /opt/platform: once Jenkins rag-pipeline has deployed Airflow, it mounts the
+# release copy under $JENKINS_HOME/releases/rag-pipeline/<commit>, so push to main and let ci start rag-pipeline instead.
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags code
 # Optional: smoke-test Iceberg write/read
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass --tags smoke
