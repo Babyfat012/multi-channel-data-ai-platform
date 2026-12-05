@@ -41,6 +41,8 @@ FACT = [
     ("k3", "A", ts(1, 3, 8), "walmart", "US", "USD", 1, Decimal("3.00")),
     ("k4", "B", ts(1, 1, 10), "shopify", "GB", "GBP", 1, Decimal("7.25")),
     ("k5", "A", ts(3, 1), "tiktok_shop", "GB", "GBP", 1, Decimal("1.00")),
+    # C first sells after the cutoff: no snapshot (F.sequence would otherwise count down from 4/20 to the cutoff).
+    ("k6", "C", ts(4, 20), "amazon", "US", "USD", 1, Decimal("2.00")),
 ]
 # (order_line_key, label, label_available_at, run_id)
 LABELS = [

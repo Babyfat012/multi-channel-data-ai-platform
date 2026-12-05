@@ -56,6 +56,8 @@ def sku_daily_features(fact: DataFrame, labels: DataFrame, cutoff) -> DataFrame:
         fact.filter(F.col("created_at").isNotNull())
         .groupBy("seller_sku")
         .agg(F.to_date(F.min("created_at")).alias("first_day"))
+        # Gold also holds orders after the cutoff; without this, F.sequence counts DOWN from a later first day.
+        .filter(F.col("first_day") <= cutoff_day)
         .select("seller_sku", F.explode(F.sequence("first_day", cutoff_day)).alias("day"))
     )
     known = (
