@@ -49,7 +49,7 @@ def summarize(snapshot: dict) -> dict:
 
 
 def empty_columns(reference: pd.DataFrame, current: pd.DataFrame, columns) -> list[str]:
-    """Columns with no value at all on either side (e.g. approved_returns_24h, gap M4)."""
+    """Columns with no value at all on either side (e.g. approved_returns_24h when the training data predates the stream feature's history)."""
     return sorted(c for c in columns if reference[c].isna().all() or current[c].isna().all())
 
 

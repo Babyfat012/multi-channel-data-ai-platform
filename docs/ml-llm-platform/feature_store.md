@@ -218,7 +218,8 @@ the DAG: the incremental copy no longer reconciles, so it loads the full batch i
 
 ### First deployment on AWS
 
-The operator runs every step on the cloud. Vault S1 and endpoint D4 must be handled before enabling the pipeline.
+The operator runs every step on the cloud. Before enabling the pipeline, set the Airflow Variable `platform_feast_redis` to the
+Redis address on EKS; the DAG stops at once when it is empty.
 
 1. Deploy the DAG code and `feature_store` to EC2. Run the DAG to create the first publication (`publications/active.json`),
    then check the record and data.
