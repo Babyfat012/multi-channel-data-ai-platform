@@ -55,8 +55,8 @@ Two problems hit while enabling it:
 2. **model-agent did not call the tool.** Qwen 1.5B replied "I'm sorry…" or just wrote out the text "Call search_policy_chunks…" instead of actually calling the tool.
    Calling llama.cpp directly on EKS was tried (temperature 0.1, 3 policy questions, same system prompt):
    with the tool description written in Vietnamese, the model called the tool 0/3 times; in English, 3/3 times.
-   An MCP tool's docstring is the description the LLM reads, so the 4 docstrings in
-   [`serving/app.py`](../../serving/app.py) were changed to English. The test `test_mcp_lists_tool` fails if a description contains non-ASCII characters.
+   An MCP tool's docstring is the description the LLM reads, so the 4 tool docstrings (now in
+   [`serving/mcp_server.py`](../../serving/mcp_server.py)) were changed to English. The test `test_mcp_lists_tool` fails if a description contains non-ASCII characters.
    Built image `f97cba1-mcpen`, then restarted `model-agent` and `data-agent` so they reload the tool list.
 
 ![Before the fix: model-agent answers "no information" and does not call the tool](../evidence/aws/rag-model-agent-no-tool-20261030.png)

@@ -26,8 +26,8 @@ sku_daily_source = FileSource(
 sku_return_daily = FeatureView(
     name="sku_return_daily",
     entities=[sku],
-    # 0 = never expires: slow-selling SKUs keep their last snapshot. For the first materialize only,
-    # Feast scans from 1 year before wall-clock time, so the simulated data must fall within that range.
+    # 0 = never expires: slow-selling SKUs keep their last snapshot. A full load materializes from
+    # publish_batch.FULL_START (2000-01-01), so simulated dates are never cut off.
     ttl=timedelta(0),
     schema=[
         Field(name="labeled_count_90d", dtype=Int64),

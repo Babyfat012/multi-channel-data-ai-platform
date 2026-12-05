@@ -21,7 +21,7 @@ def main(argv=None):
     """Join labels with the fact, overwrite Parquet and print the label distribution."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--output", required=True, help="vd s3a://platform/feature-store/training_lines"
+        "--output", required=True, help="e.g. s3a://platform/feature-store/training_lines"
     )
     parser.add_argument("--cutoff", required=True)
     parser.add_argument("--fact-table", default="fact_order_lines_dp2")

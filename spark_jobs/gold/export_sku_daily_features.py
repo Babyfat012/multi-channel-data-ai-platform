@@ -20,7 +20,9 @@ def main(argv=None):
     """Read the current Gold, write Parquet and print the row count."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--cutoff", required=True)
-    parser.add_argument("--output", required=True, help="vd s3a://platform/feature-store/sku_daily")
+    parser.add_argument(
+        "--output", required=True, help="e.g. s3a://platform/feature-store/sku_daily"
+    )
     parser.add_argument("--fact-table", default="fact_order_lines_dp2")
     parser.add_argument("--labels-table", default="fact_return_labels_dp3")
     args = parser.parse_args(argv)

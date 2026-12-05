@@ -9,6 +9,9 @@ Event time = Kafka record timestamp (replay_return_events.py sets it to effectiv
 partition. Generating them after merging partitions lets a fast partition push the watermark past a slow one ⇒ messages are treated as late and
 silently dropped (rehearsal with 401,129 messages on 3 partitions, 09/11: 37,284 wrong windows). PyFlink from_source ignores a Python TimestampAssigner.
 
+Limit: a window with no messages emits nothing, so the count never drops back to 0. After an SKU's last approved Return
+the online value stays the count of the last window that had one; the view's ttl (1 day) decides how long readers accept it.
+
 Submit: scripts/ml/run_stream_feature_jobs.py (runs both). The only stream-feature job, locally and on AWS.
 """
 

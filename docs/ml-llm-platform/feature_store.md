@@ -20,8 +20,8 @@ The `ml_feature_materialize` DAG on Airflow EC2 once failed at the `feast_apply`
 
 ![feast_apply error: ImportError cannot import name 'UTC' from 'datetime'](../evidence/aws/airflow-feast-apply-utc-error-20261030.png)
 
-Fix: add [`feature_store/.feastignore`](../../feature_store/.feastignore) so Feast skips the two scripts that are not
-feature definitions; covered by test `test_feast_apply_skips_helper_scripts`. On rerun all four tasks are green and Redis has
+Fix: add [`feature_store/.feastignore`](../../feature_store/.feastignore) so Feast skips the scripts that are not
+feature definitions (the file lists them); covered by test `test_feast_apply_skips_helper_scripts`. On rerun all four tasks are green and Redis has
 `DBSIZE` 2000 (2,000 keys, one key per SKU).
 
 ![ml_feature_materialize: export_sku_daily, export_training_lines, feast_apply, materialize_incremental all success](../evidence/aws/airflow-ml-feature-materialize-success-20261030.png)
@@ -124,7 +124,7 @@ The [History](#history) section records the earlier flow, which predates the A/B
 ## Data path
 
 ```
-Iceberg Gold (lifecycle_fact_order_lines + lifecycle_label_segments)
+Iceberg Gold (fact_order_lines_dp2 + fact_return_labels_dp3)
    │ ① Spark: export_sku_daily_features.py — snapshot of each SKU at 00:00 UTC every day
    ▼
 Parquet  s3://platform/feature-store/sku_daily/          ← OFFLINE store (MinIO in Compose; AWS: S3)
@@ -149,9 +149,9 @@ set (`export_training_lines.py`, the KFP input), then step ②, and finally step
 
 ## Why daily snapshots, keyed by SKU
 
-The old feature `feat_sku_return_rate_90d` is computed **per Order Line** at order time. When a new order arrives there is no
-precomputed row for it yet, so it cannot be used for serving directly. The daily snapshot uses the **same** window and the same
-sweep (`_sweep`) as the old feature, so one definition serves both purposes:
+A return rate computed **per Order Line** at order time cannot be served: when a new order arrives there is no precomputed row
+for it yet. So the rate is computed **per SKU, once a day**: `sku_daily_features` counts the labels that became known in the
+90 days up to each day's 00:00 (a window over days), and one definition serves both purposes:
 
 - Training: Feast PIT join (point-in-time join) takes the latest snapshot **before** the order time.
 - Serving: Redis holds the latest snapshot.

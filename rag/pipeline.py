@@ -163,7 +163,7 @@ def prune_online(store, chunk_ids, connect=_pg):
 
 
 def search(store, question, top_k=3, cache_dir=None):
-    """Find the top_k chunks closest to the question; shared by validate and the Feature API."""
+    """Find the top_k chunks closest to the question; shared by validate and the Policy API."""
     vector = embed([question], cache_dir=cache_dir)[0]
     response = store.retrieve_online_documents_v2(
         features=[
@@ -297,7 +297,7 @@ def lineage_mcps(bucket_root, receipt):
     ]
     descriptions = {
         corpus: "Return policy documents (simulated) in the repo at rag/corpus",
-        raw: "Source documents on MinIO",
+        raw: "Source documents on S3 (MinIO locally)",
         text: "Chunk text (no embedding yet)",
         vectors: f"Chunk + embedding {MODEL}; offline source of Feast platform_rag",
         online: "Feast online store (pgvector), feature view policy_chunks",
