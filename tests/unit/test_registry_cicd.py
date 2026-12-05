@@ -723,13 +723,16 @@ def test_return_risk_deploy_failure_puts_the_previous_model_back():
 
 
 def test_feature_repo_checks_and_applies_the_last_good_definitions_on_failure():
-    """Decision 9: after apply, one SKU is read with the Feature API views; a failure after apply started applies the
-    definitions of the last commit that passed (shared registry) and checks them again."""
+    """After apply, one SKU is read with the Feature API views AND its reader (published batch, not DB0); a failure after
+    apply started applies the definitions of the last commit that passed (shared registry) and checks them again."""
+    from feature_store.check_online import BATCH, STREAM
+
     text = read("infra/jenkins/feature-repo.Jenkinsfile")
     assert stage_names(text)[-3:] == ["feast apply", "Check", "Keep as last good"]
-    for view, names in serving_views().items():
-        for name in names:
-            assert f"'-f', '{view}:{name}'" in text
+    views = serving_views()
+    assert [f"{view}:{name}" for view, names in views.items() for name in names] == BATCH + STREAM
+    assert "CHECK_ARGS = \"'check-online', '${CHECK_SKU}'\"" in text
+    assert "get-online-features" not in text  # the CLI reads DB0 only: null batch values, exit 0
     assert (
         "env.APPLY_STARTED = 'true'"
         in text.split("stage('feast apply')")[1].split("sh FEAST_SH")[0]
@@ -745,7 +748,6 @@ def test_feature_repo_checks_and_applies_the_last_good_definitions_on_failure():
     assert [failure.index(s) for s in steps] == sorted(failure.index(s) for s in steps)
     assert "cleanup { sh 'rm -f .env' }" in text
     # The checked SKU must exist on the target: AWS reads the SKUs of the five-Channel data.
-    assert "'-e', 'seller_sku=${CHECK_SKU}'" in text
     assert "env.PLATFORM_EVAL_SKUS.split(',')[0].trim() : 'APP-00001'" in text
 
 

@@ -107,3 +107,16 @@ def test_pipelines_register_before_the_gateway_and_promote_after_eval():
         assert "kubectl --context $KCTX apply -f infra/k8s/agents/agentgateway.yaml" not in text, (
             name
         )
+
+
+def test_no_job_applies_the_gateway_file_directly():
+    """The git file keeps branch B in the 50/50 split: every deploy goes through the allowlist gate, which drops a losing B."""
+    for jenkinsfile in sorted((ROOT / "infra/jenkins").glob("*.Jenkinsfile")):
+        text = jenkinsfile.read_text()
+        assert "agents/agentgateway.yaml" not in text, jenkinsfile.name
+    llm = (ROOT / "infra/jenkins/llm-serving.Jenkinsfile").read_text()
+    assert "check_gateway_allowlist --tag stable --apply" in llm
+    assert (
+        '"apply", "-f", "infra/k8s/agents/agentgateway.yaml"'
+        not in (ROOT / "scripts/llm/deploy_agents.py").read_text()
+    )

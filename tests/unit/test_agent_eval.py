@@ -207,8 +207,16 @@ def test_score_predict(truth, answer, ok):
     assert score_predict(answer, truth)["pass"] is ok
 
 
-def test_main_stops_asking_after_two_timeouts(monkeypatch, tmp_path):
-    """Two consecutive timeouts ⇒ stop asking (no orphan sessions piling up); skipped questions count as failures."""
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError(),
+        ConnectionResetError(),
+        json.JSONDecodeError("not JSON", "<html>502</html>", 0),
+    ],
+)
+def test_main_stops_asking_after_two_failed_questions(monkeypatch, tmp_path, error):
+    """Two consecutive failures (timeout, dropped connection, HTML error page) ⇒ stop asking; skipped questions fail."""
     import ml.agent_eval as ae
 
     calls = []
@@ -217,7 +225,7 @@ def test_main_stops_asking_after_two_timeouts(monkeypatch, tmp_path):
         if url.endswith("/features"):
             return {"features": [{"seller_sku": f"S-{i}", **FEATURES} for i in range(5)]}
         calls.append(url)
-        raise TimeoutError
+        raise error
 
     monkeypatch.setattr(ae, "post", fake_post)
     monkeypatch.setenv("AGW_AGENT_KEY", "k")

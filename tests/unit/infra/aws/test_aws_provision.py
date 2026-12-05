@@ -726,10 +726,13 @@ def test_wave5_ci_role_is_namespace_scoped_and_ecr_limited():
     assert [r["rules"] for r in cluster_roles] == [
         [{"apiGroups": [""], "resources": ["namespaces"], "verbs": ["get", "list"]}]
     ]
+    # Every namespace a Jenkins job deploys to on EKS (llm: llm-serving; ml-serving: return-risk), plus the two it only reads.
     assert {d["metadata"]["namespace"] for d in docs if d["kind"] == "Role"} == {
         "kagent",
         "serving-api",
         "agentgateway",
+        "llm",
+        "ml-serving",
         "observability",
         "agentregistry",
     }

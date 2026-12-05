@@ -9,6 +9,7 @@ import os
 import secrets
 
 from scripts.common import ROOT, apply, kubectl, run, secret_manifest, secret_value
+from scripts.llm.check_gateway_allowlist import without_b
 
 KAGENT_VERSION = "0.10.3"  # deploy_substrate upgrades this same release; keep them in one place
 
@@ -19,7 +20,8 @@ def main() -> None:
     kc = kubectl()
     kctx = kc[2]
     run([*kc, "apply", "-f", "infra/k8s/agents/llm.yaml"])
-    run([*kc, "apply", "-f", "infra/k8s/agents/agentgateway.yaml"])
+    # Branch B starts outside the split: only the A/B gate (scripts/llm/ab_gate.py) may put it in.
+    apply(kc, without_b((ROOT / "infra/k8s/agents/agentgateway.yaml").read_text()))
     key = (
         secret_value(kc, "agentgateway", "agentgateway-keys", "AGW_AGENT_KEY")
         or f"agw_{secrets.token_hex(16)}"

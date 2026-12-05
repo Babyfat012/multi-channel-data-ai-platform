@@ -81,12 +81,14 @@ pipeline {
       steps {
         withCredentials([string(credentialsId: 'vault-ci-token', variable: 'VAULT_TOKEN'),
                          file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
+          // Through a port-forward from this agent, not a smoke pod: a key passed to `kubectl run --env` lands in the pod spec.
           sh '''
             set +x
             eval "$(scripts/shared/vault_env.sh agentgateway)"
-            kubectl --context $KCTX -n agentgateway run smoke-$BUILD_NUMBER --rm -i --restart=Never \
-              --image=curlimages/curl:8.11.1 --env=KEY="$AGW_AGENT_KEY" -- sh -c \
-              'curl -sf -H "Authorization: Bearer $KEY" http://agentgateway:3000/a2a/coordinator/.well-known/agent-card.json' \
+            kubectl --context $KCTX -n agentgateway port-forward svc/agentgateway 18301:3000 >/dev/null & pf=$!
+            trap "kill $pf" EXIT
+            for i in $(seq 1 20); do curl -s -o /dev/null localhost:18301 && break; sleep 1; done
+            curl -sf -H "Authorization: Bearer $AGW_AGENT_KEY" http://localhost:18301/a2a/coordinator/.well-known/agent-card.json \
               | grep -q '"name":"coordinator"'
           '''
         }

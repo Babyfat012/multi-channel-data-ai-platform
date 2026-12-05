@@ -5,7 +5,7 @@
 // registry, offline paths, Redis address and credentials of the data pipeline (Airflow Variables / Connections, EC2 IAM role).
 // The definitions are copied into the container first: Airflow's own /opt/feature_store is whatever was mounted when
 // it started, not necessarily this commit.
-// Rollback (decision 9): after apply, one SKU is read back with the views the Feature API uses. A commit that passes is
+// Rollback: after apply, one SKU is read back with the views and the reader the Feature API uses. A commit that passes is
 // kept in out/feature-repo.good; a failure after apply started applies that commit's definitions again (the registry is
 // shared with stream-features, so a bad apply must not stay). The build stays failed.
 
@@ -23,12 +23,11 @@ FEAST_SH = { String dir, String args -> """
   \$c exec -T -u 0 airflow rm -rf \$repo
   exit \$rc
 """ }
-// The Feature API's views (serving/features.py VIEWS) for one SKU: the registry resolves them and Redis answers.
+// The Feature API's views for one SKU, through the Feature API's own reader (feature_store/check_online.py): batch from
+// the active publication (DB1/DB2), 24h stream from DB0 with the registry just applied. Fails on a missing batch value.
 // The SKU exists on the target: AWS = the first of PLATFORM_EVAL_SKUS, local = APP-00001 (exists in every generator config).
 CHECK_SKU = env.PLATFORM_TARGET == 'aws' && env.PLATFORM_EVAL_SKUS ? env.PLATFORM_EVAL_SKUS.split(',')[0].trim() : 'APP-00001'
-CHECK_ARGS = "'get-online-features', '-e', 'seller_sku=${CHECK_SKU}', " +
-  "'-f', 'sku_return_daily:labeled_count_90d', '-f', 'sku_return_daily:positive_count_90d', " +
-  "'-f', 'sku_return_daily:return_or_refund_rate_90d', '-f', 'sku_return_24h:approved_returns_24h'"
+CHECK_ARGS = "'check-online', '${CHECK_SKU}'"
 
 // PLATFORM_TARGET (Jenkins global env, jenkins.yaml): local = Compose + kind; aws = docker-compose.aws.yml (S3, ECR, EKS).
 // Parameter defaults follow it, so a build started without parameters deploys to the machine Jenkins runs on.

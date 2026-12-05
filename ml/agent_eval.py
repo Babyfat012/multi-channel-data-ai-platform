@@ -18,7 +18,6 @@ import re
 import ssl
 import sys
 import time
-import urllib.error
 import urllib.request
 import uuid
 
@@ -263,9 +262,9 @@ def main(argv=None) -> int:
                 jobs.append((sku, question, lambda a, t=truth: score_predict(a, t)))
     tool = "data_agent" if args.task == "features" else "model_agent"
     rows = []
-    timeouts = 0  # consecutive timeouts
+    failures = 0  # consecutive failed questions (timeout, connection error, non-JSON reply)
     for label, question, grade in jobs:
-        if timeouts >= 2:
+        if failures >= 2:
             # The agent keeps processing timed-out questions in the background: asking more only piles orphan sessions onto the LLM (spirals on 04/11 and 06/11).
             # Skipped questions count as failures (accuracy is still divided by the full set).
             rows.append(
@@ -273,7 +272,7 @@ def main(argv=None) -> int:
                     "agent": args.agent,
                     "sku": label,
                     "seconds": 0,
-                    "answer": "SKIPPED after 2 timeouts",
+                    "answer": "SKIPPED after 2 failed questions",
                     "gradable": True,
                     "pass": False,
                     "mode": "skipped",
@@ -304,11 +303,11 @@ def main(argv=None) -> int:
             # Only the final answer (artifacts): history holds the echoed question and tool calls, which would skew grading.
             answer = " ".join(texts(result.get("artifacts") or result))
         except (
-            urllib.error.URLError,
-            TimeoutError,
+            OSError,  # URLError/HTTPError, timeouts, dropped connections
+            ValueError,  # a 200 reply that is not JSON, e.g. an HTML error page from a proxy
         ) as error:  # a broken agent = a failed question, the harness keeps going
             answer = f"ERROR {error}"
-        timeouts = timeouts + 1 if answer.startswith("ERROR") else 0
+        failures = failures + 1 if answer.startswith("ERROR") else 0
         rows.append(
             {
                 "agent": args.agent,

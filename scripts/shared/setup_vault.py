@@ -1,4 +1,4 @@
-"""Init (first time) + unseal Vault, enable KV v2, load PLATFORM secrets from .env, create a read-only CI policy/token.
+"""Init (first time) + unseal Vault, enable KV v2, load PLATFORM secrets from .env, create/renew a read-only CI policy/token.
 
 Unseal key + root token are stored in out/vault/ (gitignored, mode 600), local use only; a cloud setup would use
 KMS auto-unseal instead. Safe to rerun.
@@ -16,6 +16,26 @@ import urllib.request
 from scripts.common import ROOT, env, load_env, run, vault, vault_addr, vault_put_secret
 
 OUT = ROOT / "out/vault"
+# The only secrets Jenkins jobs read (vault_env.sh, eval_agent_ci): not the Jenkins admin or UI passwords.
+CI_SECRETS = ("minio", "postgres", "agentgateway")
+
+
+def ci_policy() -> str:
+    """Read-only policy for the CI token, one path per secret it needs."""
+    return "\n".join(
+        f'path "secret/data/platform/{name}" {{ capabilities = ["read"] }}' for name in CI_SECRETS
+    )
+
+
+def renewed(token: str, root: str) -> bool:
+    """Restart the CI token's 768h period; False when it has already expired or was revoked.
+
+    Reading secrets does not renew a periodic token, so without this it dies 768h after creation.
+    """
+    try:
+        return bool(vault("POST", "auth/token/renew", root, {"token": token}))
+    except urllib.error.HTTPError:
+        return False
 
 
 def write_private(path, text: str) -> None:
@@ -107,14 +127,10 @@ def main() -> None:
             "agentgateway", {"AGW_AGENT_KEY": base64.b64decode(encoded).decode()}, root
         )
 
-    vault(
-        "PUT",
-        "sys/policies/acl/platform-read",
-        root,
-        {"policy": 'path "secret/data/platform/*" { capabilities = ["read"] }'},
-    )
+    vault("PUT", "sys/policies/acl/platform-read", root, {"policy": ci_policy()})
     ci_token = OUT / "ci-token"
-    if not ci_token.exists() or not ci_token.stat().st_size:
+    existing = ci_token.read_text().strip() if ci_token.exists() else ""
+    if not (existing and renewed(existing, root)):
         created = vault(
             "POST",
             "auth/token/create",
@@ -122,6 +138,10 @@ def main() -> None:
             {"policies": ["platform-read"], "period": "768h", "display_name": "platform-ci"},
         )
         write_private(ci_token, created["auth"]["client_token"] + "\n")
+        if existing:
+            print(
+                "CI token had expired: new token in out/vault/ci-token; rerun scripts.shared.setup_jenkins"
+            )
     print(
         f"Vault ready: {vault_addr()}, secrets in secret/platform/{{minio,postgres}}; "
         "read-only token: out/vault/ci-token"

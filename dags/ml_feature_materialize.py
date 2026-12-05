@@ -67,8 +67,9 @@ def run_feast(*args, **context):
     }
     with tempfile.TemporaryDirectory() as tmp:
         repo = shutil.copytree(REPO, f"{tmp}/repo")
-        if args[0] == "publish-batch":
-            command = [FEAST_PYTHON, "-m", "publish_batch", *args[1:]]
+        # Modules of the repo, run with Feast's Python: the batch publisher and the feature-repo job's check.
+        if args[0] in ("publish-batch", "check-online"):
+            command = [FEAST_PYTHON, "-m", args[0].replace("-", "_"), *args[1:]]
             subprocess.run(command, cwd=repo, env=env, check=True, timeout=3600)
             return
         if args[0] in ("plan", "apply"):

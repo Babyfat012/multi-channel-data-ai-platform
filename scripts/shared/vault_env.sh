@@ -6,6 +6,8 @@
 # Requires VAULT_ADDR + VAULT_TOKEN (read-only token, policy platform-read).
 set -euo pipefail
 : "${VAULT_ADDR:?}" "${VAULT_TOKEN:?}" "${1:?postgres|minio|agentgateway|duckdns}"
+# Every use restarts the periodic token's 768h period (reads alone do not), so a CI token in use never expires.
+curl -fs -X POST -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/auth/token/renew-self" >/dev/null || true  # root: not renewable
 curl -fsS -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/secret/data/platform/$1" | python3 -c '
 import json, shlex, sys
 kind, data = sys.argv[1], json.load(sys.stdin)["data"]["data"]

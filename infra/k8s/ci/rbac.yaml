@@ -1,6 +1,6 @@
 # RBAC for Jenkins on EC2 (group `platform-ci` from the EKS access entry, infra/aws/kubernetes/cluster.tf).
 # Full access ONLY in the namespaces CI deploys to (kagent: Agent/ModelConfig are CRDs; serving-api: feature-api/policy-api/mcp-server helm;
-# agentgateway: smoke pod). observability / agentregistry: only a port-forward (Langfuse prompts / registry API). Outside those, only Namespace read (the deploy script's kubectl apply
+# agentgateway: gateway config + restart; llm: llama.cpp + EPP; ml-serving: KServe return-risk). observability / agentregistry: only a port-forward (Langfuse prompts / registry API). Outside those, only Namespace read (the deploy script's kubectl apply
 # reads the namespace first). Admin applies once: kubectl --context platform-apps apply -f infra/k8s/ci/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -84,6 +84,58 @@ kind: RoleBinding
 metadata:
   name: platform-ci-deployer
   namespace: agentgateway
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: platform-ci-deployer}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: platform-ci}]
+---
+# llm-serving: llama.cpp + EPP Deployments, rollout undo, and the EPP metrics read through the API server proxy (services/proxy).
+# The Namespace object is name-only, exactly as llm.yaml / deploy_return_risk.py declare it, so their apply changes nothing
+# cluster-scoped (CI may only read namespaces).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: platform-ci-deployer
+  namespace: llm
+rules:
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: platform-ci-deployer
+  namespace: llm
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: platform-ci-deployer}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: platform-ci}]
+---
+# return-risk: Secret, ServiceAccount, InferenceService, KEDA ScaledObject, port-forward for the /predict check.
+# The Namespace object is name-only, exactly as llm.yaml / deploy_return_risk.py declare it, so their apply changes nothing
+# cluster-scoped (CI may only read namespaces).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ml-serving
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: platform-ci-deployer
+  namespace: ml-serving
+rules:
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: platform-ci-deployer
+  namespace: ml-serving
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: platform-ci-deployer}
 subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: platform-ci}]
 ---

@@ -46,12 +46,13 @@ pipeline {
           sh KEEP_SH
           script { env.DEPLOY_STARTED = 'true' }  // from here until the A/B gate, a failure rolls qwen + epp back
           // First start downloads the model into each replica (~1 GB): up to 10 minutes.
+          // The gateway goes through the allowlist gate, never `kubectl apply` of the git file: that file keeps branch B
+          // in the 50/50 split, and only the gate drops B when its A/B decision is not `keep` (B may have 0 pods).
           sh '''
-            kubectl --context $KCTX apply -f infra/k8s/agents/llm.yaml -f infra/k8s/agents/agentgateway.yaml
-            kubectl --context $KCTX -n agentgateway rollout restart deploy/agentgateway
+            kubectl --context $KCTX apply -f infra/k8s/agents/llm.yaml
             kubectl --context $KCTX -n llm rollout status deploy/epp --timeout=5m
             kubectl --context $KCTX -n llm rollout status deploy/qwen --timeout=15m
-            kubectl --context $KCTX -n agentgateway rollout status deploy/agentgateway --timeout=5m
+            python3 -m scripts.llm.check_gateway_allowlist --tag stable --apply
           '''
         }
       }
