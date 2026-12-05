@@ -20,7 +20,9 @@ chunk = Entity(
 policy_chunks = FeatureView(
     name="policy_chunks",
     entities=[chunk],
-    ttl=timedelta(0),  # documents do not expire; a new version overwrites by chunk_id
+    ttl=timedelta(
+        0
+    ),  # documents do not expire; an edited chunk gets a new chunk_id, load() deletes the old one
     schema=[
         Field(
             name="embedding",

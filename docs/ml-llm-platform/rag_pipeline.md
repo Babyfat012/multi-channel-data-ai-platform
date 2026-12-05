@@ -80,13 +80,13 @@ The pipeline's governance part consists of lineage and validation results in Dat
 
 ```
 rag/corpus/*.md (return policies for 5 Channels + Seller playbook, simulated)
-   │ upload
+   │ upload (also deletes raw docs no longer in the corpus)
    ▼
 s3://platform/rag/raw/*.md ──chunk──► s3://platform/rag/chunks_text.parquet
                                      │ embed (fastembed BAAI/bge-small-en-v1.5, 384 dims, normalized)
                                      ▼
                          s3://platform/rag/chunks.parquet   ← offline source of Feast `platform_rag`
-                                     │ load: feast apply + write_to_online_store
+                                     │ load: feast apply + write_to_online_store, then delete chunks not in chunks.parquet
                                      ▼
               Postgres + pgvector (kind ns rag)  table platform_rag_policy_chunks   ← online store
                                      │ validate → receipt → publish (DataHub)
@@ -117,6 +117,12 @@ Each `## ` section of a document is one chunk. The chunk starts with "Document t
 on its own. Sections longer than 700 characters are split by sentence, with 100 characters of overlap between consecutive pieces.
 `chunk_id` is a hash of the content, so a rerun overwrites the same row instead of creating a duplicate.
 Verified: running `load` twice still leaves 29 rows in the online table.
+
+Because the id is the content hash, editing a policy gives its chunks **new** ids. The old rows are not overwritten, so
+`load` deletes every online row whose `chunk_id` is not in `chunks.parquet`, right after the write; readers never see an
+empty index. Likewise `upload` deletes `raw/*.md` documents that are no longer in the corpus, and refuses an empty corpus.
+Checked against a real pgvector with Feast 0.66 ([`rag/tests/test_pipeline_sync.py`](../../rag/tests/test_pipeline_sync.py));
+not run on AWS yet.
 
 ## Validate (each check = number of violations, 0 means pass)
 

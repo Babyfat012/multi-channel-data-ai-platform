@@ -1,9 +1,9 @@
 """RAG pipeline steps; the `ml_rag_ingest` DAG calls each step inside feast-venv.
 
-upload   : text documents (rag/corpus) → s3://…/rag/raw/*.md               ("pull data from text" source)
+upload   : text documents (rag/corpus) → s3://…/rag/raw/*.md, deleting raw docs no longer in the corpus
 chunk    : raw → s3://…/rag/chunks_text.parquet                            (rag.chunking.chunk_markdown)
 embed    : chunks_text → s3://…/rag/chunks.parquet (+ 384-dim embedding)   (Feast offline source)
-load     : feast apply + write_to_online_store → Postgres/pgvector          ("store embeddings via Feast")
+load     : feast apply + write_to_online_store → Postgres/pgvector, then delete chunks no longer in chunks.parquet
 validate : count, check vectors, try sample questions → receipt JSON (each check = violation count, 0 passes)
 publish  : dataset + job + lineage + assertion to DataHub over REST (no SDK needed)
 
@@ -49,12 +49,22 @@ def _root():
 
 
 def upload(corpus):
-    """Upload the Markdown documents in the corpus to the raw area on S3."""
+    """Mirror the corpus into the raw area on S3: upload every document, delete raw ones the corpus no longer has.
+
+    Without the delete, a policy removed from the corpus would stay in raw/ and keep being chunked and served.
+    """
     fs = _fs()
     files = sorted(Path(corpus).glob("*.md"))
+    if not files:
+        # An empty or wrong corpus path would otherwise wipe raw/ and, on the next load, the whole index.
+        raise SystemExit(f"no *.md documents in {corpus}")
     for path in files:
         fs.put_file(str(path), f"{_root()}/raw/{path.name}")
-    print(f"uploaded {len(files)} documents to s3://{_root()}/raw/")
+    names = {path.name for path in files}
+    stale = sorted(key for key in fs.glob(f"{_root()}/raw/*.md") if Path(key).name not in names)
+    for key in stale:
+        fs.rm(key)
+    print(f"uploaded {len(files)} documents to s3://{_root()}/raw/, deleted {len(stale)}: {stale}")
 
 
 def chunk():
@@ -109,7 +119,47 @@ def load():
     subprocess.run([str(feast), "apply"], cwd=store.repo_path, check=True)
     store = open_store()
     store.write_to_online_store(FEATURE_VIEW, frame)
-    print(f"wrote {len(frame)} chunks to online store ({FEATURE_VIEW})")
+    deleted = prune_online(store, frame["chunk_id"].tolist())
+    print(
+        f"wrote {len(frame)} chunks to online store ({FEATURE_VIEW}), deleted {deleted} stale rows"
+    )
+
+
+def _pg():
+    """Connection to the pgvector database of the RAG online store."""
+    import psycopg
+
+    return psycopg.connect(
+        host=os.environ["RAG_PG_HOST"],
+        port=os.environ["RAG_PG_PORT"],
+        dbname="rag",
+        user=os.environ["RAG_PG_USER"],
+        password=os.environ["RAG_PG_PASSWORD"],
+    )
+
+
+def prune_online(store, chunk_ids, connect=_pg):
+    """Delete online rows whose chunk is not in `chunk_ids` (chunk_id = content hash, so an edited policy leaves its
+    old chunks behind). Runs after the write, so readers never see an empty index. Returns the deleted row count."""
+    if not chunk_ids:
+        raise ValueError("no chunks to keep: refusing to empty the online store")
+    from feast.infra.key_encoding_utils import serialize_entity_key
+    from feast.protos.feast.types.EntityKey_pb2 import EntityKey
+    from feast.protos.feast.types.Value_pb2 import Value
+
+    # Same bytes Feast's Postgres store writes in `entity_key`.
+    keep = [
+        serialize_entity_key(
+            EntityKey(join_keys=["chunk_id"], entity_values=[Value(string_val=c)]),
+            entity_key_serialization_version=store.config.entity_key_serialization_version,
+        )
+        for c in chunk_ids
+    ]
+    table = f"{store.project}_{FEATURE_VIEW}"
+    with connect() as conn:
+        return conn.execute(
+            f'DELETE FROM "{table}" WHERE NOT (entity_key = ANY(%s))', (keep,)
+        ).rowcount
 
 
 def search(store, question, top_k=3, cache_dir=None):
@@ -166,20 +216,13 @@ def get_chunks(store, chunk_ids):
 def validate(receipt_dir, run_id, cache_dir):
     """Check chunk count, vectors and sample queries, then write a pass or fail receipt."""
     import pandas as pd
-    import psycopg
 
     fs = _fs()
     with fs.open(f"{_root()}/chunks.parquet", "rb") as f:
         frame = pd.read_parquet(f)
     store = open_store()
     table = f"{store.project}_{FEATURE_VIEW}"
-    with psycopg.connect(
-        host=os.environ["RAG_PG_HOST"],
-        port=os.environ["RAG_PG_PORT"],
-        dbname="rag",
-        user=os.environ["RAG_PG_USER"],
-        password=os.environ["RAG_PG_PASSWORD"],
-    ) as conn:
+    with _pg() as conn:
         online = conn.execute(f'SELECT count(DISTINCT entity_key) FROM "{table}"').fetchone()[0]
     norms = frame["embedding"].map(lambda v: sum(x * x for x in v) ** 0.5)
     top = {q: search(store, q, top_k=1, cache_dir=cache_dir)[0]["doc_id"] for q in PROBES}
