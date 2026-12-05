@@ -15,6 +15,7 @@ pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds() }
   parameters {
+    string(name: 'COMMIT', defaultValue: '', description: 'Commit to deploy; ci passes the one it tested. Empty = main HEAD')
     choice(name: 'DATA_STORAGE', choices: AWS ? ['s3', 'minio'] : ['minio', 's3'], description: 'Use s3 and Pod Identity on EKS')
     string(name: 'CLOUD_REGION', defaultValue: AWS ? env.PLATFORM_AWS_REGION : 'ap-southeast-1', description: 'AWS region for S3')
     string(name: 'CLOUD_LAKEHOUSE_BUCKET', defaultValue: AWS ? env.PLATFORM_LAKEHOUSE_BUCKET : '', description: 'Required when DATA_STORAGE=s3')
@@ -31,9 +32,14 @@ pipeline {
     REGISTRY = "${params.IMAGE_REGISTRY}"
     KCTX = "${params.TARGET_CONTEXT}"
     VAULT_ADDR = 'http://localhost:8200'
-    TAG = "${env.GIT_COMMIT ?: env.BUILD_NUMBER}"
+    TAG = "${params.COMMIT ?: env.GIT_COMMIT ?: env.BUILD_NUMBER}"
   }
   stages {
+    // P3-09: deploy exactly the commit ci tested (ci passes COMMIT); the Jenkinsfile itself is read from main HEAD.
+    stage('Checkout tested commit') {
+      when { expression { params.COMMIT } }
+      steps { sh 'git checkout -q --detach "$COMMIT"' }
+    }
     stage('Test') {
       steps {
         sh 'uv run --no-project --python 3.12 --with-requirements serving/requirements-dev.txt pytest serving/tests -q -o pythonpath=. --cov=serving --cov-fail-under=90'
@@ -102,7 +108,8 @@ pipeline {
       steps {
         withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
           sh '''
-            kubectl --context $KCTX apply -f infra/k8s/agents/data-agent.yaml -f infra/k8s/agents/model-agent.yaml
+            kubectl --context $KCTX apply -f infra/k8s/agents/data-agent.yaml -f infra/k8s/agents/model-agent.yaml \
+              -f infra/k8s/agents/data-agent-keda.yaml -f infra/k8s/agents/model-agent-keda.yaml
             kubectl --context $KCTX -n kagent wait agent/data-agent agent/model-agent --for=condition=Ready --timeout=180s
           '''
         }

@@ -39,6 +39,7 @@ pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds(); timeout(time: 30, unit: 'MINUTES') }
   parameters {
+    string(name: 'COMMIT', defaultValue: '', description: 'Commit to deploy; ci passes the one it tested. Empty = main HEAD')
     string(name: 'IMAGE_REGISTRY', defaultValue: AWS ? env.PLATFORM_IMAGE_REGISTRY : 'localhost:5001', description: 'Registry namespace prefix; use ECR for cloud')
     choice(name: 'DATA_STORAGE', choices: AWS ? ['s3', 'minio'] : ['minio', 's3'], description: 's3 = Jenkins on EC2: .env + AWS/stream overlay, 2 PyFlink stream-feature jobs')
   }
@@ -46,11 +47,16 @@ pipeline {
     DATA_STORAGE = "${params.DATA_STORAGE}"
     CI_STREAM = '1'
     REGISTRY = "${params.IMAGE_REGISTRY}"
-    TAG = "${env.GIT_COMMIT ?: env.BUILD_NUMBER}"
+    TAG = "${params.COMMIT ?: env.GIT_COMMIT ?: env.BUILD_NUMBER}"
     POSTGRES_DB = 'sources'
     COMPOSE = 'scripts/shared/ci_compose.sh --profile stream --profile flink-ml'
   }
   stages {
+    // P3-09: deploy exactly the commit ci tested (ci passes COMMIT); the Jenkinsfile itself is read from main HEAD.
+    stage('Checkout tested commit') {
+      when { expression { params.COMMIT } }
+      steps { sh 'git checkout -q --detach "$COMMIT"' }
+    }
     stage('Test') {
       steps {
         sh 'uv sync --frozen'

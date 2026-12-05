@@ -1,6 +1,7 @@
 """Deploy the agent stack: LLM (llama.cpp model A × 2 + llm-d EPP), agentgateway, kagent (CRDs + controller/UI) and the Data Agent.
 
 One API key for every agent calling the gateway, generated once and then read back from the Secret. Safe to rerun.
+Requires scripts.shared.deploy_observability first: the Data Agent's KEDA ScaledObject needs KEDA and Prometheus.
 
     python3 -m scripts.llm.deploy_agents          (KCTX, default kind-platform)
 """
@@ -69,7 +70,16 @@ def main() -> None:
             "10m",
         ]
     )
-    run([*kc, "apply", "-f", "infra/k8s/agents/data-agent.yaml"])
+    run(
+        [
+            *kc,
+            "apply",
+            "-f",
+            "infra/k8s/agents/data-agent.yaml",
+            "-f",
+            "infra/k8s/agents/data-agent-keda.yaml",
+        ]
+    )
     run([*kc, "-n", "kagent", "get", "agents,remotemcpservers,modelconfigs"])
 
 

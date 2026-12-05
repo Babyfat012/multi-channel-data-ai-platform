@@ -38,12 +38,18 @@ pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds(); timeout(time: 20, unit: 'MINUTES') }
   parameters {
+    string(name: 'COMMIT', defaultValue: '', description: 'Commit to deploy; ci passes the one it tested. Empty = main HEAD')
     choice(name: 'DATA_STORAGE', choices: AWS ? ['s3', 'minio'] : ['minio', 's3'], description: 's3 = Jenkins on EC2: uses the machine .env + AWS overlay')
   }
   environment {
     DATA_STORAGE = "${params.DATA_STORAGE}"
   }
   stages {
+    // P3-09: deploy exactly the commit ci tested (ci passes COMMIT); the Jenkinsfile itself is read from main HEAD.
+    stage('Checkout tested commit') {
+      when { expression { params.COMMIT } }
+      steps { sh 'git checkout -q --detach "$COMMIT"' }
+    }
     stage('Test') {
       steps {
         sh '''uv run --python 3.12 pytest -q tests/unit/dags/test_ml_feature_materialize.py tests/unit/test_feature_names.py \
@@ -64,7 +70,7 @@ pipeline {
       steps { sh FEAST_SH('feature_store', CHECK_ARGS) }
     }
     stage('Keep as last good') {
-      steps { sh 'mkdir -p out && echo "$GIT_COMMIT" > out/feature-repo.good' }
+      steps { sh 'mkdir -p out && git rev-parse HEAD > out/feature-repo.good' }
     }
   }
   post {

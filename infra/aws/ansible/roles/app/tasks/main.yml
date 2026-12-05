@@ -177,3 +177,28 @@
       - 'confluent-kafka==2.15.1'
     virtualenv: /mnt/platform-data/venv
     virtualenv_command: python3 -m venv
+# Vault + Jenkins (arch D6). Order matters: Vault first (Jenkins reads its secrets from it), then Jenkins, then Vault
+# again: the agentgateway key is copied from EKS through the Jenkins container's kubeconfig, so the first run skips it.
+# Both scripts are idempotent (unseal + reload secrets, start or keep Jenkins). The unseal key stays in out/vault/ (600).
+# Skip with -e enable_ci=false.
+- name: Start and unseal Vault, load the platform secrets, create or renew the CI token
+  ansible.builtin.command: python3 -m scripts.shared.setup_vault
+  args:
+    chdir: '{{ app_dir }}'
+  changed_when: false
+  no_log: true
+  when: enable_ci | default(true) | bool
+- name: Start Jenkins with its secrets from Vault and the EKS kubeconfig
+  ansible.builtin.command: python3 -m scripts.shared.setup_jenkins
+  args:
+    chdir: '{{ app_dir }}'
+  changed_when: false
+  no_log: true
+  when: enable_ci | default(true) | bool
+- name: Copy the agentgateway key from EKS into Vault (needs the Jenkins kubeconfig)
+  ansible.builtin.command: python3 -m scripts.shared.setup_vault
+  args:
+    chdir: '{{ app_dir }}'
+  changed_when: false
+  no_log: true
+  when: enable_ci | default(true) | bool

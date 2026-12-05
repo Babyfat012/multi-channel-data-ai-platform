@@ -30,6 +30,7 @@ pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds(); timeout(time: 90, unit: 'MINUTES') }
   parameters {
+    string(name: 'COMMIT', defaultValue: '', description: 'Commit to deploy; ci passes the one it tested. Empty = main HEAD')
     string(name: 'TARGET_CONTEXT', defaultValue: AWS ? env.PLATFORM_KUBE_CONTEXT : 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
     string(name: 'KUBE_CREDENTIAL', defaultValue: 'kind-kubeconfig', description: 'Jenkins file credential containing the target kubeconfig')
     string(name: 'EVAL_SKUS', defaultValue: AWS ? env.PLATFORM_EVAL_SKUS : '', description: 'SKUs to evaluate both branches on; empty = APP-00001..APP-00012, AWS fills its own set')
@@ -40,6 +41,11 @@ pipeline {
     VAULT_ADDR = 'http://localhost:8200'
   }
   stages {
+    // P3-09: deploy exactly the commit ci tested (ci passes COMMIT); the Jenkinsfile itself is read from main HEAD.
+    stage('Checkout tested commit') {
+      when { expression { params.COMMIT } }
+      steps { sh 'git checkout -q --detach "$COMMIT"' }
+    }
     stage('Deploy llama.cpp + llm-d EPP') {
       steps {
         withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
@@ -59,12 +65,15 @@ pipeline {
     }
     stage('Smoke') {
       steps {
-        withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
+        // Gateway key from Vault, like every other CI job (one source for CI; setup_vault copies it from the k8s Secret).
+        withCredentials([string(credentialsId: 'vault-ci-token', variable: 'VAULT_TOKEN'),
+                         file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
           sh '''
+            set +x
+            eval "$(scripts/shared/vault_env.sh agentgateway)"
             kubectl --context $KCTX -n agentgateway port-forward svc/agentgateway 18300:3000 >/dev/null & pf=$!
             trap "kill $pf" EXIT
             sleep 3
-            export AGW_AGENT_KEY=$(kubectl --context $KCTX -n agentgateway get secret agentgateway-keys -o jsonpath='{.data.AGW_AGENT_KEY}' | base64 -d)
             python3 -m scripts.llm.smoke_llm_serving
           '''
         }

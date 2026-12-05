@@ -1,7 +1,8 @@
 # KServe return-risk predictor, model-inside-image: the production model is baked into the image, not downloaded at runtime.
 # Built by scripts/ml/deploy_return_risk.py from the repo root (.dockerignore trims the context) plus a `model` build context
 # holding model.lgb from MLflow, on platform-train (already has LightGBM + Feast) to share layers.
-ARG BASE_IMAGE=platform-train:0.1.0
+# No default: scripts/ml/deploy_return_risk.py passes the training image it built (or TRAIN_IMAGE).
+ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 USER root
 RUN pip install --no-cache-dir "kserve==0.21.0"

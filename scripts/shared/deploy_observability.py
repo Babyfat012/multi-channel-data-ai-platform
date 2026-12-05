@@ -1,5 +1,6 @@
 """Deploy the observability stack (ns observability): Prometheus (metrics), Loki + Fluent Bit (logs), Jaeger (traces),
-Grafana (views all three, with the PLATFORM dashboard). Safe to rerun.
+Grafana (views all three, with the PLATFORM dashboard), and KEDA (ns keda), which scales the agents, serving-api and
+return-risk on Prometheus metrics. Safe to rerun.
 
     python3 -m scripts.shared.deploy_observability          (KCTX, default kind-platform)
 
@@ -17,6 +18,7 @@ REPOS = {
     "grafana": "https://grafana.github.io/helm-charts",
     "fluent": "https://fluent.github.io/helm-charts",
     "jaegertracing": "https://jaegertracing.github.io/helm-charts",
+    "kedacore": "https://kedacore.github.io/charts",
 }
 
 
@@ -142,6 +144,24 @@ def main() -> None:
             "--wait",
         ],
         stdin=graf_values,
+    )
+    # KEDA: the ScaledObjects in *-keda.yaml, the serving-api chart and return-risk.yaml need its CRDs.
+    run(
+        [
+            "helm",
+            "--kube-context",
+            kctx,
+            "-n",
+            "keda",
+            "upgrade",
+            "--install",
+            "keda",
+            "kedacore/keda",
+            "--version",
+            "2.20.2",
+            "--create-namespace",
+            "--wait",
+        ]
     )
     run([*ns, "get", "pods"])
 

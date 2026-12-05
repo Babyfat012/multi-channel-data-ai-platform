@@ -8,7 +8,7 @@ version (otherwise exit 1). Needs the MLflow client:
 
 Env: MODEL_VERSION (deploy this version, bypassing the production gate: infra smoke tests only),
 PLATFORM_STORAGE=minio (kind, default) | s3 (EKS: KCTX, REGISTRY=ECR, LAKEHOUSE_BUCKET, AWS_REGION),
-TRAIN_IMAGE, TAG, MLFLOW_TRACKING_URI / MLFLOW_PORT, CHECK_SKU (APP-00001). Values exported in the shell win over .env.
+TRAIN_IMAGE (base image; default: build infra/docker/Dockerfile.train here as platform-train:<TAG>), TAG, MLFLOW_TRACKING_URI / MLFLOW_PORT, CHECK_SKU (APP-00001). Values exported in the shell win over .env.
 """
 
 import hashlib
@@ -196,6 +196,15 @@ def main() -> None:
         sys.exit("Do not use TAG=latest")
     source_image = f"platform-return-risk:v{version}-{code_tag}-{code_digest()}"
     image = f"{registry}/{source_image}"
+    # Base = the training image (LightGBM + Feast). Built here unless TRAIN_IMAGE names one: nothing else produces a
+    # fixed tag on a fresh Jenkins host (training pushes platform-train:<sha> to the registry, not to this Docker).
+    base = os.environ.get("TRAIN_IMAGE")
+    if not base:
+        base = f"platform-train:{code_tag}"
+        run(
+            ["docker", "build", "-q", "-f", "infra/docker/Dockerfile.train", "-t", base, "."],
+            capture=True,
+        )
     with tempfile.TemporaryDirectory() as model_dir:
         urllib.request.urlretrieve(model_url, f"{model_dir}/model.lgb")
         run(
@@ -210,7 +219,7 @@ def main() -> None:
                 "--build-arg",
                 f"MODEL_VERSION={version}",
                 "--build-arg",
-                f"BASE_IMAGE={os.environ.get('TRAIN_IMAGE') or 'platform-train:0.1.0'}",
+                f"BASE_IMAGE={base}",
                 "-t",
                 source_image,
                 ".",

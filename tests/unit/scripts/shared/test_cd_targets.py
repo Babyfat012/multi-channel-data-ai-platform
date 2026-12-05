@@ -20,7 +20,14 @@ DEPLOY_JOBS = {
     ("paths", "jobs"),
     [
         (["serving/app.py"], ["feature-api-agents"]),
-        (["feature_store/features.py"], ["feature-api-agents", "feature-repo", "stream-features"]),
+        (
+            ["feature_store/features.py"],
+            ["feature-api-agents", "feature-repo", "rag-pipeline", "stream-features"],
+        ),
+        # Everything Airflow mounts reaches it only through rag-pipeline's code release (P3-02).
+        (["dags/dp_silver.py", "spark_jobs/x.py", "contracts/x.yaml"], ["rag-pipeline"]),
+        (["dags/ml_feature_materialize.py"], ["feature-repo", "rag-pipeline"]),
+        (["infra/k8s/agents/coordinator-keda.yaml"], ["coordinator"]),
         (["rag/chunking.py"], ["feature-api-agents", "rag-pipeline"]),
         (["rag/corpus/returns.md", "rag/tests/test_chunking.py"], ["rag-pipeline"]),
         (["infra/k8s/agents/coordinator.yaml"], ["coordinator"]),

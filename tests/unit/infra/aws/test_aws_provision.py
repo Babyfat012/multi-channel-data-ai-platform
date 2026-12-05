@@ -844,3 +844,21 @@ def test_api_host_is_one_mergeable_master_with_a_minion_per_service():
     assert docs[-1]["metadata"]["annotations"]["nginx.org/rewrites"] == (
         "serviceName=return-risk-predictor rewrite=/v1/models/return-risk:predict"
     )
+
+
+def test_ansible_brings_up_vault_then_jenkins_then_copies_the_gateway_key():
+    """P3-08 / arch D6: the playbook starts Vault and Jenkins; Vault runs again once Jenkins holds the EKS kubeconfig."""
+    tasks = yaml.safe_load((ANSIBLE / "roles/app/tasks/main.yml").read_text())
+    ci = [
+        t["ansible.builtin.command"]
+        for t in tasks
+        if t.get("when") == "enable_ci | default(true) | bool"
+    ]
+    assert ci == [
+        "python3 -m scripts.shared.setup_vault",
+        "python3 -m scripts.shared.setup_jenkins",
+        "python3 -m scripts.shared.setup_vault",
+    ]
+    assert all(
+        t.get("no_log") for t in tasks if t.get("when") == "enable_ci | default(true) | bool"
+    )

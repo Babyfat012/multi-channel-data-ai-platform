@@ -24,3 +24,5 @@ spark_packages_aws: 'org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.11.0,or
 
 # Only prepares the SDK/quickstart; the live runner starts after Spark/Airflow are stopped.
 enable_datahub: true
+# Vault + Jenkins on this EC2 (roles/app, end): setup_vault → setup_jenkins → setup_vault.
+enable_ci: true

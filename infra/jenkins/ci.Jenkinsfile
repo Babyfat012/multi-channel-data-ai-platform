@@ -39,15 +39,15 @@ pipeline {
       }
     }
     // D4: files changed since the last green ci (git plugin env) → deploy jobs (scripts/shared/cd_targets.py). Runs only
-    // when every stage above passed. wait: false ⇒ they queue behind ci on the single executor; no parameters ⇒
-    // their default parameters. Each deploy job checks out main again, so a newer commit may already be in it.
+    // when every stage above passed. wait: false ⇒ they queue behind ci on the single executor. COMMIT = the commit
+    // tested here: each deploy job checks it out, so a newer, untested commit on main is not deployed by this build.
     stage('Trigger CD') {
       steps {
         script {
           def jobs = sh(returnStdout: true, script: 'python3 -m scripts.shared.cd_targets "$GIT_PREVIOUS_SUCCESSFUL_COMMIT" "$GIT_COMMIT"').trim()
           for (job in (jobs ? jobs.split('\n') : [])) {
             echo "Starting ${job}"
-            build job: job, wait: false
+            build job: job, wait: false, parameters: [string(name: 'COMMIT', value: env.GIT_COMMIT)]
           }
         }
       }

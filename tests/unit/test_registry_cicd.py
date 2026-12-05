@@ -359,7 +359,9 @@ def test_compose_pipelines_use_machine_env_and_pipeline_a_flink_on_aws():
         )
         assert "install -m 600 /repo/.env .env" in text
         assert "-f docker-compose.yml -f out/ci-compose-images.yaml" not in text
-        assert "cleanup { sh 'rm -f .env' }" in text  # always removed, but after the rollback
+    # .env always removed, but after the rollback (rag-pipeline writes it inside its release dir).
+    assert "cleanup { sh 'rm -f .env' }" in stream
+    assert "cleanup { sh 'rm -f \"$RELEASES\"/*/.env' }" in rag
     assert 'if [ "$DATA_STORAGE" != s3 ]; then python3 -m scripts.data.setup_airflow' in rag
     # Local and AWS: the same two PyFlink jobs on the Flink ML cluster, verify exactly 2 jobs RUNNING.
     assert 'COMPOSE="$COMPOSE" python3 -m scripts.ml.run_stream_feature_jobs' in stream
@@ -431,10 +433,37 @@ def test_compose_deploys_roll_back_to_the_last_good_release(name, checks):
     check = "CHECK_SH" if name == "rag-pipeline" else "VERIFY_SH"
     failure = text.split("failure {")[1].split("cleanup {")[0]
     assert "env.DEPLOY_STARTED != 'true'" in failure
+    assert "always {" not in text
+    if name == "rag-pipeline":
+        # Image AND code: the rollback deploys and checks from the last good release dir.
+        assert 'fileExists("${env.RELEASES}/good")' in failure
+        assert failure.index("sh GOOD + DEPLOY_SH") < failure.index("sh GOOD + CHECK_SH")
+        for script in ("DEPLOY_SH = '''\n  cd \"$RELEASE\"", "CHECK_SH = '''cd \"$RELEASE\" && "):
+            assert script in text
+        return
     assert "fileExists('out/ci-compose-images.good.yaml')" in failure
     assert "cp out/ci-compose-images.good.yaml out/ci-compose-images.yaml" in failure
-    assert failure.index("sh DEPLOY_SH") < failure.index(f"sh {check}")
-    assert "cleanup { sh 'rm -f .env' }" in text and "always { sh 'rm -f .env' }" not in text
+    assert failure.index(f"sh {check}") > failure.index("sh DEPLOY_SH")
+    assert "cleanup { sh 'rm -f .env' }" in text
+
+
+def test_rag_pipeline_releases_tested_code_and_keeps_three(tmp_path):
+    """P3-02: Airflow mounts a copy of the tested commit, not the workspace; `good` names the last good release and
+    only the 3 newest release dirs stay."""
+    text = read("infra/jenkins/rag-pipeline.Jenkinsfile")
+    release = text.split("stage('Release config')")[1].split("stage(")[0]
+    assert release.index('git archive HEAD | tar -x -C "$RELEASE"') < release.index(
+        '> "$RELEASE/out/ci-compose-images.yaml"'
+    )
+    keep = re.search(r"stage\('Keep as last good'\).*?sh \'\'\'(.*?)\'\'\'", text, re.S).group(1)
+    releases = tmp_path / "releases"
+    for i in range(5):
+        (releases / f"r{i}").mkdir(parents=True)
+        os.utime(releases / f"r{i}", (i, i))
+    env = {**os.environ, "RELEASES": str(releases), "RELEASE": str(releases / "r4")}
+    subprocess.run(["bash", "-euc", keep], env=env, check=True)
+    assert (releases / "good").read_text().strip() == str(releases / "r4")
+    assert sorted(d.name for d in releases.iterdir() if d.is_dir()) == ["r2", "r3", "r4"]
 
 
 def run_verify(tmp_path, storage, jobs, flink_up=True):
@@ -536,7 +565,23 @@ def test_only_ci_polls_and_deploys_only_through_its_last_stage():
         'python3 -m scripts.shared.cd_targets "$GIT_PREVIOUS_SUCCESSFUL_COMMIT" "$GIT_COMMIT"'
         in trigger
     )
-    assert "build job: job, wait: false" in trigger and "parameters" not in trigger
+    # P3-09: the deploy job checks out the commit ci tested, not whatever main is when it runs.
+    assert (
+        "build job: job, wait: false, parameters: [string(name: 'COMMIT', value: env.GIT_COMMIT)]"
+        in trigger
+    )
+    for job in (
+        "feature-repo",
+        "stream-features",
+        "feature-api-agents",
+        "coordinator",
+        "rag-pipeline",
+        "llm-serving",
+    ):
+        text = read(f"infra/jenkins/{job}.Jenkinsfile")
+        assert "string(name: 'COMMIT'" in text, job
+        assert re.findall(r"stage\('([^']+)'\)", text)[0] == "Checkout tested commit", job
+        assert """steps { sh 'git checkout -q --detach "$COMMIT"' }""" in text, job
     assert ci.count("build job:") == 1
 
 
@@ -783,3 +828,19 @@ def test_serving_deploys_never_blank_the_publication_root():
     """There is no legacy reader any more: a blank FEAST_PUBLICATION_ROOT would only break the Feature API."""
     for path in (ROOT / "infra/jenkins").glob("*.Jenkinsfile"):
         assert "FEAST_PUBLICATION_ROOT=" not in path.read_text(), path.name
+
+
+def test_every_agent_scaledobject_is_deployed():
+    """P3-07: each agents/*-keda.yaml is applied by the job that deploys its Agent; KEDA itself is installed."""
+    jobs = "".join(
+        read(f"infra/jenkins/{j}.Jenkinsfile") for j in ("feature-api-agents", "coordinator")
+    )
+    for f in sorted((ROOT / "infra/k8s/agents").glob("*-keda.yaml")):
+        assert f"-f infra/k8s/agents/{f.name}" in jobs, f.name
+    assert '"kedacore/keda"' in read("scripts/shared/deploy_observability.py")
+
+
+def test_ci_reads_the_gateway_key_only_from_vault():
+    """One source for CI: no Jenkinsfile reads the k8s Secret agentgateway-keys directly."""
+    for f in (ROOT / "infra/jenkins").glob("*.Jenkinsfile"):
+        assert "agentgateway-keys" not in f.read_text(), f.name

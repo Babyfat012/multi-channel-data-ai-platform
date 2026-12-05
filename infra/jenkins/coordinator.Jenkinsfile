@@ -14,6 +14,7 @@ pipeline {
   agent any
   options { timestamps(); disableConcurrentBuilds() }
   parameters {
+    string(name: 'COMMIT', defaultValue: '', description: 'Commit to deploy; ci passes the one it tested. Empty = main HEAD')
     string(name: 'TARGET_CONTEXT', defaultValue: AWS ? env.PLATFORM_KUBE_CONTEXT : 'kind-platform', description: 'Kubecontext from the deployment kubeconfig')
     string(name: 'KUBE_CREDENTIAL', defaultValue: 'kind-kubeconfig', description: 'Jenkins file credential containing the target kubeconfig')
     string(name: 'EVAL_TIMEOUT', defaultValue: '600', description: 'Seconds to wait per eval question; the Coordinator calls the CPU LLM over many rounds. A short timeout abandons running sessions and piles load on the LLM (06/11: 180 s ⇒ 9/12)')
@@ -23,14 +24,19 @@ pipeline {
     EVAL_SKUS = "${params.EVAL_SKUS}"
     EVAL_TIMEOUT = "${params.EVAL_TIMEOUT}"
     KCTX = "${params.TARGET_CONTEXT}"
-    TAG = "${env.GIT_COMMIT ?: env.BUILD_NUMBER}"
+    TAG = "${params.COMMIT ?: env.GIT_COMMIT ?: env.BUILD_NUMBER}"
     VAULT_ADDR = 'http://localhost:8200'
   }
   stages {
+    // P3-09: deploy exactly the commit ci tested (ci passes COMMIT); the Jenkinsfile itself is read from main HEAD.
+    stage('Checkout tested commit') {
+      when { expression { params.COMMIT } }
+      steps { sh 'git checkout -q --detach "$COMMIT"' }
+    }
     stage('Validate') {
       steps {
         withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
-          sh 'kubectl --context $KCTX apply --dry-run=server -f infra/k8s/agents/coordinator.yaml'
+          sh 'kubectl --context $KCTX apply --dry-run=server -f infra/k8s/agents/coordinator.yaml -f infra/k8s/agents/coordinator-keda.yaml'
         }
       }
     }
@@ -63,7 +69,7 @@ pipeline {
       steps {
         withCredentials([file(credentialsId: params.KUBE_CREDENTIAL, variable: 'KUBECONFIG')]) {
           sh '''
-            kubectl --context $KCTX apply -f infra/k8s/agents/coordinator.yaml
+            kubectl --context $KCTX apply -f infra/k8s/agents/coordinator.yaml -f infra/k8s/agents/coordinator-keda.yaml
             kubectl --context $KCTX -n kagent wait agent/coordinator --for=condition=Ready --timeout=180s
           '''
         }
