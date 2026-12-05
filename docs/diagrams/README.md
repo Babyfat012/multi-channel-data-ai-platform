@@ -32,7 +32,7 @@ The diagram shows the target operating model: pipelines run on schedules and a n
 | `feature-store` | Redis | Online features (Feast online store) |
 | `serving-api` | `feature-api`, `policy-api`, `mcp-server`: one image, three Helm releases, each 2–3 pods with KEDA and its own Pod Identity | Async FastAPI / Pydantic, health, one API per data owner, MCP as a client of the APIs, rolling update, autoscaling |
 | `kubeflow` | KFP `return-risk-training` (weekly), `return-risk-monitor` (daily) | PIT join → split → train → evaluate → register challenger; drift vs the production model's train set → train if drift |
-| EC2 · MLflow / CLI + ECR | `return-risk` registry, `scripts/ml/deploy_return_risk.py`, code-only predictor image | Tracking / versioning / production gate; deploy points KServe at the `production` model's S3 files |
+| EC2 · MLflow / CLI + ECR | `return-risk` registry, `scripts/ml/deploy_return_risk.py`, predictor image with the model inside | Tracking / versioning / production gate; deploy bakes the `production` model into the predictor image |
 | `ml-serving` / `kserve` | `return-risk` InferenceService 2–3 pods with KEDA / KServe controller | ML inference behind public `/predict`; model baked into the image (model-inside-image), predictor validates order lines, reads Feast online, autoscaling |
 | `rag` | pgvector, PVC `pgdata` | Feast vector search / top-k policy chunks |
 | `llm` | `qwen` (llama.cpp × 2), `epp` (llm-d Endpoint Picker), `qwen-small` (llama.cpp, branch B) | Approximate prefix-cache-aware routing of model A, benchmark, LLM A/B — [LLM inference](../ml-llm-platform/llm_inference_platform.md) |

@@ -12,6 +12,7 @@ Every request from outside the cluster goes through a single entry point (ingres
 
 - **Entry point:** F5 NGINX Ingress Controller (namespace `ingress`), behind an AWS NLB (network load balancer).
 - **HTTPS:** cert-manager obtains real Let's Encrypt certificates (HTTP-01 validation) for each host of the form `<name>.15-134-182-157.sslip.io`.
+  Limitation: the day-60 renewal is blocked by basic auth again; rerun `setup_ingress` (see its docstring).
 - **Routes:** every UI sits behind this entry point. Routes are created by [`scripts.shared.setup_ingress`](../../scripts/shared/setup_ingress.py).
 - **Passwords:** generated once and stored in Vault.
 

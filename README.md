@@ -72,7 +72,7 @@ How to read it: each arrow shows the way the data moves, its colour is the busin
 A red "security" tag marks a security control. Grey dashed strips are pipelines and their steps.
 
 The diagram shows the target operating model: pipelines run on schedules and a newly trained model is registered as a challenger that an ML engineer approves.
-In the current code the Airflow DAGs are triggered manually and the training pipeline sets the `production` alias when the model beats the baseline.
+In the current code `dp_nightly` runs the chain at 01:00 once unpaused (it starts paused), and training sets only the `challenger` alias; a person approves `production` in the Jenkins `return-risk` job.
 Deployment evidence is in [AWS validation](docs/shared/aws_validation.md).
 
 The diagrams below zoom in on the three main flows of the system diagram.
