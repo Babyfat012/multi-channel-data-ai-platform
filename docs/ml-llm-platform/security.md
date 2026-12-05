@@ -67,7 +67,7 @@ Secret flow: `scripts.shared.setup_vault` loads secrets from `.env` and the agen
 - **Server mode, not dev mode.** Dev mode keeps secrets in RAM and loses them on restart. Server mode writes them to a file.
   In exchange, after every restart Vault is **sealed** (locked), and `scripts.shared.setup_vault` must unseal it again.
 - **The unseal keys and root token** live in `out/vault/init.json` (gitignored, file mode 600). This is only acceptable
-  in the dev setup. On GKE: auto-unseal with Cloud KMS, and revoke the root token after setup.
+  in the dev setup. In production: auto-unseal with AWS KMS, and revoke the root token after setup.
 - **Least privilege:** CI uses a token with the `platform-read` policy, which can only read `secret/data/platform/*`; the token has a renewal period of 768 hours.
 - Order in which scripts look for credentials: environment variables first, then Vault (if `VAULT_TOKEN` is set), and finally the `.env` file.
 

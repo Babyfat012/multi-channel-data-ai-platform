@@ -34,16 +34,6 @@ Then continue with [Ansible](../ansible/README.md).
 - `terraform destroy` also deletes the data EBS. Buckets that still hold data block destroy
   unless `force_destroy = true`.
 
-## Differences from GCP
-
-| GCP (`infra/gcp`) | AWS (here) |
-|---|---|
-| IAP + OS Login, firewall opens 22 to the IAP range | SSM, security group with no ingress |
-| Service account attached to the VM | IAM role + instance profile |
-| `/dev/disk/by-id/google-platform-data` | `/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol…` |
-| Budget emails the Billing Admin automatically | Must set `budget_email` |
-| Enable APIs (`google_project_service`) | Not needed |
-
 ## State of existing environments
 
 Current resource addresses use `data_platform` and `operator`; AWS names use the `platform` / `data-platform` prefix. If a configuration with old resource addresses or names was already applied, check the state and plan a migration before applying. Read the full plan to tell metadata updates apart from recreating the EC2, EBS or buckets; renaming in the repo does not move state or data by itself.

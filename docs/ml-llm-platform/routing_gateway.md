@@ -83,9 +83,9 @@ python3 -m scripts.shared.setup_ingress
 | Agent registry UI (agentregistry 0.4.0, no auth of its own) | `registry.` | HTTPS + basic auth `ops` | same template |
 
 - **Domain**: sslip.io is a DNS service that turns names into IPs, e.g. `api.172-25-0-2.sslip.io` points to `172.25.0.2` (the kind node IP).
-  This gives a real domain name without buying one. On GKE, use your own domain pointing at the load balancer's static IP.
+  This gives a real domain name without buying one. On EKS, sslip.io points at the public NLB IP; production would use its own domain.
 - **HTTPS**: cert-manager issues certificates from the internal CA [`issuer.yaml`](../../infra/k8s/ingress/issuer.yaml)
-  (named `platform-local-ca`; the CA certificate is exported to `out/ingress/platform-local-ca.crt` for clients to install and trust). On GKE, use ACME/Let's Encrypt.
+  (named `platform-local-ca`; the CA certificate is exported to `out/ingress/platform-local-ca.crt` for clients to install and trust). On EKS, cert-manager uses ACME/Let's Encrypt.
 - **UI passwords** are randomly generated and stored in Vault: `secret/platform/agent-ui` (agent UI) and `secret/platform/ops-ui` (operations UIs).
   `scripts.shared.setup_ingress` creates htpasswd secrets in k8s from these passwords; the passwords are not in the repo.
 

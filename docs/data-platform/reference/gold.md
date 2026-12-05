@@ -58,7 +58,7 @@ the feature was computed. Walmart has no original price or discount, so
 
 The job does not read `order_status`, `channel_status`, `last_updated_time`,
 `delivered_at`, labels or `label_available_at` as features. Walmart labels are
-joined in a separate table via `spark_jobs/gold/build_walmart_order_snapshot_labels.py` per
+joined in a separate table via `spark_jobs/gold/build_order_snapshot_return_labels.py` (DAG `dp3_return_labels`, all five Channels) per
 decision Q3, not in the feature table.
 
 ## Runtime confirmation

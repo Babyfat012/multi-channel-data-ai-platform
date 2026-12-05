@@ -85,7 +85,7 @@ then compared with the source payload. The job must stop if a key still joins mu
 ground-truth mapping, using the seed in `/data/raw/run_manifest.json` and exactly the generator's
 `native_digits` function. This step runs on the host because the Airflow driver uses
 Python 3.11 while the Spark worker uses Python 3.10; a Python UDF in Spark fails with
-`PYTHON_VERSION_MISMATCH`. The code `spark_jobs/gold/build_walmart_order_snapshot_labels.py` reads the
+`PYTHON_VERSION_MISMATCH`. The code `spark_jobs/gold/build_order_snapshot_return_labels.py` (DAG `dp3_return_labels`, which labels all five Channels) reads the
 prepared Parquet, joins all three original keys with the Gold fact, and only then takes labels from the
 ground truth. The label table is separate from the Gold fact and the feature table so the answer does not
 leak into Order placement time. The bridge ran successfully with 1,319,345 rows,

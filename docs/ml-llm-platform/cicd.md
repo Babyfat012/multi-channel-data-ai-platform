@@ -43,7 +43,7 @@ Problems hit on the first runs and how they were handled:
 - Checking out from a bundle on the machine requires enabling `ALLOW_LOCAL_CHECKOUT`; the bundle's remote is declared as a plain directory path.
   JCasC (Jenkins configuration as code) substitutes variables in `scriptPath` itself, so the Jenkinsfile path has to be built by string concatenation instead of using a variable.
 - The agentgateway key is copied into Vault through the Jenkins container. The key value is not written in the docs.
-- Redis loses its data when the nodes scale to 0. So before the eval, `ml_feature_materialize` must be run again to reload the features (at the time this needed `full_reload`; every run now rebuilds the full batch).
+- Redis loses its data when the nodes scale to 0. So before the eval, `ml_feature_materialize` must be run again to reload the features (at the time this needed `full_reload`; now a run whose incremental copy does not reconcile, as with an emptied Redis, reloads the full batch by itself).
 
 The Jenkins Stage View screenshot only shows whether each step is green or red. Per-question scoring results are in the JSONL file of the Agent eval harness.
 When the eval fails, the build stays red and the job puts back the Helm releases, agents and prompts that ran before, then re-applies the gateway allowlist of the `stable` versions (`scripts/llm/agent_release.sh`).
@@ -92,7 +92,7 @@ python3 -m scripts.shared.setup_jenkins    # UI http://localhost:8090, user admi
   `kind-platform`) or `aws` (`docker-compose.aws.yml`: S3, the ECR prefix `IMAGE_REGISTRY` from `.env`, the EKS context).
   JCasC turns it into a Jenkins global env var, so a build started without parameters deploys to the machine Jenkins runs on;
   any other value fails the build before a stage starts.
-- Builds run directly on the controller (1 executor). That is enough for the dev setup; on GKE, split them out to a separate agent.
+- Builds run directly on the controller (1 executor). That is enough for the dev setup; on EKS, split them out to a separate agent.
 
 ## Evidence
 
@@ -133,10 +133,9 @@ REGISTRY=localhost:5001 python3 -m scripts.ml.run_training_pipeline
 REGISTRY=localhost:5001 uv run --no-project --with mlflow-skinny==3.17.0 python -m scripts.ml.deploy_return_risk
 ```
 
-`REGISTRY` defaults to `localhost:5001`; switch to ECR/Artifact Registry with this variable, and log in to
+`REGISTRY` defaults to `localhost:5001`; switch to ECR with this variable, and log in to
 Docker along with the target cluster's pull credential configuration. The shared script `python3 -m scripts.shared.push_images`
 takes a list of images with source tags; if `TAG` is set, it retags them to that SHA. `latest` is never published.
-The old name `push_images_gke.sh` is only a compatibility wrapper for `REGISTRY_URL`, and also needs the image list.
 
 Every Jenkinsfile that builds images has a **Push** stage before the deploy step, so the deploy uses exactly the image just pushed:
 
