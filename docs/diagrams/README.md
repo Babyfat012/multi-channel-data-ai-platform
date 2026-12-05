@@ -58,3 +58,103 @@ llama.cpp + EPP rollout when Deploy or Smoke fails. The model has its own approv
 Current limitations: the Model Agent's RAG eval is below threshold (3/5); the Coordinator gate only scores routing; stream features use replayed data; drift sees labeled lines only, so it lags the calendar by ~30 days, and the monitor has not run on EKS yet. A/B, sandbox and DataHub are enabled by phase. See the validation status page for per-item evidence.
 
 Open and edit `.excalidraw` files with excalidraw.com (File → Open) or the Excalidraw extension in VS Code; re-export the PNG (Export image, without the title and legend) when the diagram changes.
+
+The diagrams below zoom in on the three main flows of the architecture diagrams.
+
+## Data flow: sources → lakehouse → warehouse
+
+Batch (B), CDC (S) and streaming on the EC2 data platform. Airflow runs DP1–DP4; Lakekeeper is the Iceberg catalog over S3.
+
+```mermaid
+flowchart LR
+    GEN["Source generator<br/>Amazon · TikTok · Shopify · Shopee"] -->|JSONL| RAW[("S3 raw files")]
+    GEN --> WDB[("Walmart order DB<br/>PostgreSQL")]
+    GEN -->|live events| KAFKA[["Kafka"]]
+    WDB -->|WAL| DBZ["Debezium"] --> KAFKA
+
+    subgraph LH["S3 lakehouse · Iceberg"]
+        BRONZE[("Bronze")] --> SILVER[("Silver<br/>dedup · SCD2")] --> GOLD[("Gold<br/>labels · features")]
+    end
+
+    RAW -->|"DP1 · Spark"| BRONZE
+    KAFKA --> FLINK["Flink · always on<br/>dedup · CDC · late arrival · windows"]
+    FLINK -->|"status events + Walmart CDC"| BRONZE
+    GOLD -->|"DP4"| WH[("PostgreSQL warehouse<br/>dim / fact")]
+    TRINO["Trino"] -.->|federated SQL| GOLD
+    TRINO -.-> WH
+    DATAHUB["DataHub"] -.->|lineage · assertions| LH
+```
+
+## ML flow: features → training → serving
+
+Features (M) and prediction (A). A trained model becomes a challenger; the Jenkins `return-risk` pipeline promotes it to `production`.
+
+```mermaid
+flowchart LR
+    GOLD[("Gold tables")] -->|"Airflow · Feast materialize"| OFF[("Offline store<br/>S3")]
+    GOLD --> ON[("Online store<br/>Redis")]
+    KAFKA[["Kafka returns"]] -->|"PyFlink · 24h counts"| ON
+    KAFKA --> OFF
+
+    subgraph KFP["Kubeflow · return-risk-training"]
+        direction LR
+        L["Load features<br/>PIT join"] --> S["Split by date"] --> T["Train LightGBM"] --> E["Evaluate<br/>vs baseline"]
+    end
+
+    OFF --> L
+    E -->|register challenger| MLF[("MLflow registry")]
+    MLF -->|"approve → production"| KS["KServe return-risk"]
+    ON -->|read features| KS
+    CLIENT(["Seller / API client"]) -->|"/predict"| KS
+    MON["Evidently drift · daily"] -.->|drift → retrain| KFP
+```
+
+## AI chat: one question through the agents
+
+AI chat (C), RAG (R) and the tool calls behind it. The agents never touch data stores directly: every tool goes through the MCP server and the APIs.
+
+```mermaid
+sequenceDiagram
+    actor U as Seller
+    participant UI as Chat UI (NGINX, basic auth)
+    participant GW as agentgateway
+    participant CO as Coordinator agent
+    participant AG as Data / Model agent
+    participant LLM as llama.cpp Qwen via llm-d EPP (A/B)
+    participant MCP as MCP server
+    participant API as Feature API · Policy API · KServe
+
+    U->>UI: question
+    UI->>GW: forward (API key, PII mask)
+    GW->>CO: route to coordinator
+    CO->>LLM: plan (via gateway)
+    CO->>AG: sub-task (A2A via gateway)
+    AG->>LLM: pick a tool (via gateway)
+    AG->>MCP: tool call (via gateway)
+    MCP->>API: features / policy chunks (pgvector) / predict
+    API-->>MCP: data
+    MCP-->>AG: tool result
+    AG-->>CO: answer to sub-task
+    CO->>LLM: write final answer
+    CO-->>U: answer
+```
+
+## Component diagrams: inside each service
+
+The system diagram draws one box per service. Each diagram below opens one service and shows its parts, where every input comes from and where every output goes. Arrows follow the same codes and colours.
+
+| Service | What the diagram shows |
+|---|---|
+| [Airflow](components/airflow.png) | Scheduler, LocalExecutor, Spark driver and feast-venv in one container; what each job reads and writes |
+| [Spark jobs](components/spark.png) | Standalone cluster; bronze → silver → gold → warehouse, Feast Parquet export, Iceberg maintenance |
+| [Kafka + Debezium + Flink](components/streaming.png) | Topics, WAL CDC, the two Flink clusters, return-event replay from Gold |
+| [Lakehouse](components/lakehouse.png) | S3 buckets and prefixes, Lakekeeper catalog, Trino; who writes each prefix |
+| [DataHub](components/datahub.png) | Push-only metadata: Airflow logs → evidence manifest → publish scripts → GMS |
+| [Feature store (Feast)](components/feast.png) | `platform` (Redis, A/B batch slots) and `platform_rag` (pgvector) projects |
+| [Serving](components/serving.png) | NGINX, feature-api, policy-api, mcp-server, KServe and where it loads the model; KEDA |
+| [Training + drift](components/training.png) | Kubeflow training and drift pipelines, MLflow aliases, Jenkins approval and deploy |
+| [Agents](components/agents.png) | kagent agents, agentgateway guardrails, LLM and agent A/B, prompts from Langfuse |
+| [Agent Substrate](components/substrate.png) | SandboxAgents in gVisor, snapshot and restore |
+| [Ingress + TLS](components/ingress.png) | NLB, NGINX, cert-manager, basic auth from Vault |
+| [Observability](components/observability.png) | Prometheus, Fluent Bit + Loki, Jaeger, Grafana, KEDA |
+| [CI/CD](components/cicd.png) | Jenkins pipeline, Vault, ECR, Terraform, Ansible |
