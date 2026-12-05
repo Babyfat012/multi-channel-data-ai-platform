@@ -5,7 +5,7 @@
 #   CDC: ... --profile cdc up -d kafka debezium-connect
 # Ports open on loopback only; view the UIs via SSM port forwarding. Flink output lives on the data EBS; the directory must
 # be owned by the image's flink user: sudo install -d -o 9999 -g 9999 /mnt/platform-data/flink
-# Kafka (gap #5 #12) writes topics on EBS, directory owned by appuser: sudo install -d -o 1000 -g 1000 /mnt/platform-data/kafka
+# Kafka writes topics on EBS, directory owned by appuser: sudo install -d -o 1000 -g 1000 /mnt/platform-data/kafka
 # Stream features: ... --profile stream --profile flink-ml up -d kafka flink-ml-jobmanager flink-ml-taskmanager,
 #   then python3 -m scripts.ml.run_stream_feature_jobs.
 services:

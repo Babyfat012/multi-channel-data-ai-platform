@@ -75,7 +75,7 @@ def apply_ingress(
 ) -> None:
     """Apply a rendered Ingress. First Let's Encrypt run: apply the open version, wait for the cert, then the full one.
 
-    Limitation: the day-60 renewal is blocked by basic auth again ⇒ rerun this script (gap #24); prod would use a
+    Limitation: the day-60 renewal is blocked by basic auth again ⇒ rerun this script; prod would use a
     mergeable ingress or DNS-01.
     """
     ns = [*kc, "-n", namespace]

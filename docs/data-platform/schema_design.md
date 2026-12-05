@@ -38,7 +38,7 @@ The actual table list on AWS, read through Trino on EC2. Catalog `lakehouse` hol
   - `raw_<channel>_orders_dp1` (one table per file Channel: Amazon, TikTok Shop, Shopify, Shopee) holds the source payload plus provenance columns (origin: file, load time, run_id).
   - Walmart comes through CDC (Change Data Capture from PostgreSQL through Debezium, [cdc](reference/cdc.md)): `walmart_order_changes` holds every change event as Flink received it, and `walmart_orders` the rows the source table holds now, rebuilt from those events each night. The screenshot predates them: it shows the earlier JDBC copy `raw_walmart_orders_dp1` and the CDC tables `raw_walmart_cdc` / `raw_walmart_cdc_v2`, which no job writes any more.
   - `raw_amazon_orders`, `raw_walmart_orders`, `raw_amazon_orders_sample` are manually run tables, kept as evidence for the Spark measurements.
-  - `raw__orders` is a leftover broken table (gap #10, not deleted yet).
+  - `raw__orders` is a leftover broken table, not deleted yet.
 - **Silver** `stg_<channel>_order_lines_dp2`: each row is one Order Line, with a normalized schema and duplicates removed.
 - **Gold**:
   - `dim_amazon_order_dp2`: SCD2 of the Amazon order status.

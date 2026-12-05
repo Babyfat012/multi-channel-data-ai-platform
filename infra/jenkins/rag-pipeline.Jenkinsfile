@@ -3,7 +3,7 @@
 // Credentials come from Vault via the read-only token `vault-ci-token`.
 // Rollback (diagram "Deploy to EC2 · rolls back if a check fails"): a release that passes every check is kept as
 // out/ci-compose-images.good.yaml; a failure after Deploy started redeploys that release and re-checks it. Limit: the
-// DAG code is bind-mounted from the workspace (gap D2), so rollback restores the image, not the dags/ code.
+// DAG code is bind-mounted from the workspace, so rollback restores the image, not the dags/ code.
 
 // Deploy and its health check, used as-is by the stages AND by the rollback, so the two paths cannot drift apart.
 // Local: temporary .env from .env.example + Vault, setup_airflow loads the Connections. AWS (s3): the REAL EC2 .env

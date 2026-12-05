@@ -2,7 +2,9 @@
 
 This page covers loading batch features from the offline store to the online store. "Materialize" means copying feature values
 from the offline store (Parquet files on S3, used for training) to the online store (Redis, used when serving requests).
-Each run loads the **full** snapshot into the spare Redis DB, checks it, then switches readers to it (publication A/B below).
+Each run materializes **incrementally** into the spare Redis DB: it copies the active copy, loads only the new time window
+(active cutoff, `end`], checks every SKU, then switches readers to it (publication A/B below). If the check fails, it reloads
+the full history once before giving up.
 The first AWS runs used an earlier incremental flow; their evidence is kept and marked as such.
 
 Code / configuration: [DAG](../../dags/ml_feature_materialize.py), [Feast](../../feature_store/feature_store.yaml).
@@ -81,13 +83,16 @@ How Redis is split (one standalone Redis, several numbered DBs):
    is rejected by Redis and must refresh its pointer, so it can never read the new slot believing it is the old copy.
 3. Copy the source Parquet to a dedicated prefix `publications/releases/<release_id>/sku_daily` (checked by ETag), with its own registry
    under the same prefix. This way the next export does not overwrite this copy's source data.
-4. Clear the candidate DB only after fencing the old readers, then apply/materialize the **full** snapshot up to the `end` watermark.
-   Then reconcile each SKU (count, rate and data lineage) against the snapshot, and check the total key count. On error, clean up the candidate.
+4. Clear the candidate DB only after fencing the old readers, copy every key of the active DB into it (Redis `COPY`,
+   the active DB is only read), then apply and materialize **only the new window** from the active release's `cutoff` to `end`.
+   The first run, or an `end` earlier than the active cutoff, loads the full history instead. Then reconcile each SKU (count, rate and data lineage) against the snapshot, and check the total key count. On error, clean up the candidate.
 5. Write an immutable `validation=passed` record to S3, then swap `publications/active.json` with a conditional
    write (only if the ETag is still the old ETag). If loading or reconciliation fails, the pointer does not change and the old copy keeps being served.
 
-The publisher does not materialize incrementally into the candidate slot, because that slot has its own state and watermark and must be built
-in full before publication. Because every run rebuilds the whole batch in the spare slot, an active copy that lost its data
+The watermark is the active manifest's `cutoff`, not Feast's `materialize-incremental` state: each release starts a new,
+empty registry (`publications/releases/<id>/registry.db`), so Feast has no watermark of its own to continue from.
+The manifest records `load` (`incremental` or `full`) and `materialized_from`. If the incremental candidate does not reconcile
+(for example the active copy lost data, or past snapshots changed), the publisher clears it and loads the full history, so an active copy that lost its data
 (for example Redis restarted without its PVC) is replaced by the next run; no manual recovery flag is needed.
 DB1/DB2 hold only batches; DB0 must never be flushed.
 
@@ -126,8 +131,8 @@ Iceberg Gold (lifecycle_fact_order_lines + lifecycle_label_segments)
    ▼
 Parquet  s3://platform/feature-store/sku_daily/          ← OFFLINE store (MinIO in Compose; AWS: S3)
    │ ② feast apply — writes definitions to the registry s3://platform/feature-store/registry.db
-   │ ③ publish_batch <end> — snapshot sku_daily into publications/releases/<id>/, load the FULL
-   │   snapshot (≤ end) into the inactive Redis DB (1/2), reconcile every SKU, then flip the pointer
+   │ ③ publish_batch <end> — snapshot sku_daily into publications/releases/<id>/, copy the active Redis DB into the
+   │   inactive one (1/2), materialize only (active cutoff, end], reconcile every SKU, then flip the pointer
    ▼
 Redis in the kind platform cluster, NodePort 30379     ← ONLINE store
 ```
@@ -208,8 +213,8 @@ How to verify after each deployment:
 2. Replace the Pod (keep the PVC).
 3. Look up the same feature again and check that the AOF was loaded.
 
-This must be tested before closing D3. If Redis was already empty, a new PVC does not get the old data back by itself: rerun
-the DAG, which loads the full batch into the other slot and publishes it; stream features need their own recovery path.
+If Redis was already empty, a new PVC does not get the old data back by itself: rerun
+the DAG: the incremental copy no longer reconciles, so it loads the full batch into the other slot and publishes it; stream features need their own recovery path.
 
 ### First deployment on AWS
 

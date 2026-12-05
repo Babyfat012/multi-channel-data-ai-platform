@@ -196,7 +196,7 @@ once at the top of each Jenkinsfile (`DEPLOY_SH`, `CHECK_SH` / `VERIFY_SH`) and 
   so and the failed release keeps running.
 - `.env` is removed in `post { cleanup }`, which runs after `failure`; in `always` it would be gone before the rollback.
 - Limits: the last-good file lives in the Jenkins workspace (lost if the workspace is wiped). In rag-pipeline the DAG code
-  is bind-mounted from the workspace (gap D2), so a rollback restores the Airflow image, not `dags/`; a failed `ml_rag_ingest`
+  is bind-mounted from the workspace, so a rollback restores the Airflow image, not `dags/`; a failed `ml_rag_ingest`
   run's partial writes are not undone. Checked: Groovy parse of every Jenkinsfile, `VERIFY_SH` run with fake
   curl/compose (`tests/unit/test_registry_cicd.py`); not run on Jenkins yet.
 

@@ -32,7 +32,7 @@ Limits:
 
 - Labeled lines only ⇒ drift is seen ~30 days after it starts. Earlier detection needs unlabeled recent Orders with features (not built).
 - A numeric column empty on either side (e.g. `approved_returns_24h`, gap M4) cannot be scored by Evidently. It is left out and
-  reported as `empty` / metric `empty_columns`, never a reason to train: training on broken data would make it worse. Nothing alerts on it yet (gap D1).
+  reported as `empty` / metric `empty_columns`, never a reason to train: training on broken data would make it worse. Nothing alerts on it yet.
 - Checked: both pipelines compile with KFP 2.17 (the training steps sit under the `drift-detected` condition) and `ml.drift.check`
   ran with Evidently 0.7.23 on synthetic data (no drift / price +50% / Shopee only). The monitor has not run on kind or EKS yet.
 

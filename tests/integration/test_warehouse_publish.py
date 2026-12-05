@@ -1,4 +1,4 @@
-"""dp4 warehouse write-audit-publish (gap D8) against a disposable local PostgreSQL; opt in with
+"""dp4 warehouse write-audit-publish (no empty-table window) against a disposable local PostgreSQL; opt in with
 PLATFORM_TEST_POSTGRES_DSN, e.g. postgresql://postgres:test@127.0.0.1:55432/postgres."""
 
 import os
