@@ -158,3 +158,27 @@ def test_s3_sdk_supports_publication_conditions():
     )
     fields = client.meta.service_model.operation_model("PutObject").input_shape.members
     assert "IfMatch" in fields and "IfNoneMatch" in fields
+
+
+def test_copy_slot_fills_the_candidate_and_leaves_the_active_slot_untouched(redis_client):
+    """Real COPY across logical DBs (incremental start): every key lands in the candidate, the source keeps its own."""
+    from feature_store.publish_batch import copy_slot
+
+    redis = pytest.importorskip("redis")
+    url = urlsplit(os.environ["PLATFORM_TEST_REDIS_URL"])
+    candidate_db = 15 if url.path.strip("/") != "15" else 14
+    # Not from_url(..., db=): the URL's own /N would win and the "candidate" would be the active DB.
+    candidate = redis.Redis(host=url.hostname, port=url.port or 6379, db=candidate_db)
+    key = "test:copy-slot:" + uuid.uuid4().hex
+    try:
+        redis_client.hset(key, mapping={"_ts:sku_return_daily": b"\x01", "count": b"20"})
+        candidate.hset(
+            key, mapping={"count": b"stale"}
+        )  # REPLACE must overwrite an older candidate
+        copy_slot(redis_client, candidate_db)
+        assert candidate.hgetall(key) == {b"_ts:sku_return_daily": b"\x01", b"count": b"20"}
+        assert redis_client.hgetall(key) == {b"_ts:sku_return_daily": b"\x01", b"count": b"20"}
+    finally:
+        redis_client.delete(key)
+        candidate.delete(key)
+        candidate.close()

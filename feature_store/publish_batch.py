@@ -1,4 +1,11 @@
-"""Load the batch into a non-serving slot, reconcile, then publish conditionally; never overwrite the active release."""
+"""Load the batch into a non-serving slot, reconcile, then publish conditionally; never overwrite the active release.
+
+Incremental: the candidate slot starts as a copy of the active release's keys (Redis COPY; the active slot is only read)
+and Feast materializes only the new window (active cutoff, end]. The watermark is the active manifest's `cutoff`, not
+Feast's `materialize-incremental` state: every release starts a new, empty registry, so Feast has no watermark of its own.
+Every SKU is still reconciled; a mismatch (e.g. Redis lost the active data, or past snapshots changed) reloads the
+candidate in full, so the next run heals the store by itself.
+"""
 
 from __future__ import annotations
 
@@ -39,6 +46,26 @@ else:
         redis_database,
         s3_location,
     )
+
+
+FULL_START = "2000-01-01T00:00:00+00:00"
+
+
+def incremental_start(current, end):
+    """Start of the incremental window: the active release's cutoff, or None (load in full) on the first run or
+    when `end` goes back before it (the active copy then holds data newer than end)."""
+    import pandas as pd
+
+    if current is None or pd.to_datetime(current.cutoff, utc=True) > pd.to_datetime(end, utc=True):
+        return None
+    return current.cutoff
+
+
+def copy_slot(source, database):
+    """Copy every key of the active slot (source client) into the candidate DB; the source is only read."""
+    for key in source.scan_iter(count=1000):
+        if not source.copy(key, key, destination_db=database, replace=True):
+            raise ValueError(f"could not copy key {key!r} into DB{database}")
 
 
 def latest_expected(frame, end):
@@ -120,7 +147,7 @@ def publish_candidate(catalog, leases, build):
         release_id = uuid.uuid4().hex
         leases.prepare(database, release_id, owner)
         # build must return the manifest after reconciling, and must not publish on its own.
-        document = build(database, release_id)
+        document = build(database, release_id, current)
         release = Release.from_document(document)
         if release.release_id != release_id or release.database != database:
             raise ValueError("candidate identity/slot mismatch")
@@ -168,8 +195,8 @@ def main(argv=None):
     control = redis_client(stream, 0)
     leases = RedisLeases(control)
 
-    def build(database, release_id):
-        """Clear only a fenced slot, load from a dedicated snapshot, then compare every value."""
+    def build(database, release_id, current):
+        """Clear only a fenced slot, load incrementally (or in full) from a dedicated snapshot, compare every value."""
         root = f"{catalog.root}/releases/{release_id}"
         offline, registry = f"{root}/sku_daily", f"{root}/registry.db"
         snapshot_parquet(catalog, os.environ["FEAST_SKU_DAILY_PATH"], offline)
@@ -190,20 +217,45 @@ def main(argv=None):
             # Create a client for the right slot; the slot's old Redis data is cleared only once no reads remain.
             store = make_store(target_repo, target_connection, registry)
             client = redis_client(store, database)
-            try:
+
+            def load(start):
+                """Fill the candidate from `start` (None = full history), then reconcile every SKU and the key count."""
                 client.flushdb()
-                for command in (
-                    ["apply"],
-                    ["materialize", "--views", BATCH_VIEW, "2000-01-01T00:00:00+00:00", args.end],
+                if start is not None:
+                    active = redis_client(store, current.database)
+                    try:
+                        copy_slot(active, database)
+                    finally:
+                        active.close()
+                commands = [["apply"]]
+                if start is None or pd.to_datetime(start, utc=True) < pd.to_datetime(
+                    args.end, utc=True
                 ):
+                    commands.append(
+                        ["materialize", "--views", BATCH_VIEW, start or FULL_START, args.end]
+                    )
+                for command in commands:
                     subprocess.run(
                         [executable, *command], cwd=target_repo, env=env, check=True, timeout=1800
                     )
                 # Reload to pick up the just applied/materialized registry, not stale cached metadata.
-                store = make_store(target_repo, target_connection, registry)
-                reconcile(store, expected)
+                reconcile(make_store(target_repo, target_connection, registry), expected)
                 if client.dbsize() != len(expected):
                     raise ValueError("online SKU key count differs from validated snapshot")
+
+            start = incremental_start(current, args.end)
+            try:
+                try:
+                    load(start)
+                except ValueError as exc:
+                    if start is None:
+                        raise
+                    print(
+                        f"incremental load did not reconcile ({exc}); reloading in full",
+                        file=sys.stderr,
+                    )
+                    start = None
+                    load(start)
             except Exception:
                 # The materialize subprocess has stopped when it returns an error/timeout. The slot is fenced, not active.
                 # Clean up the failed candidate so it does not hold RAM or affect the old release.
@@ -221,6 +273,8 @@ def main(argv=None):
             "registry_uri": registry,
             "offline_uri": offline,
             "cutoff": args.end,
+            "load": "full" if start is None else "incremental",
+            "materialized_from": start or FULL_START,
             "validation": "passed",
             "expected_skus": expected["seller_sku"].tolist(),
             "snapshot_sha256": digest,
