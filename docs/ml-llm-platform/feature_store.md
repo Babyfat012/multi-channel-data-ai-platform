@@ -126,7 +126,7 @@ The [History](#history) section records the earlier flow, which predates the A/B
 ## Data path
 
 ```
-Iceberg Gold (fact_order_lines_dp2 + fact_return_labels_dp3)
+Iceberg Gold (fact_order_lines_dp2 + labels_order_line_return_dp3)
    │ ① Spark: export_sku_daily_features.py — snapshot of each SKU at 00:00 UTC every day
    ▼
 Parquet  s3://platform/feature-store/sku_daily/          ← OFFLINE store (MinIO in Compose; AWS: S3)
@@ -243,7 +243,7 @@ These checks do not yet replace verification of S3/IAM, rollout and recovery on 
 RAM: enable only what you need. Do not run alongside DataHub.
 
 ```bash
-## 1. Needs Gold (fact_order_lines_dp2 + fact_return_labels_dp3) in the catalog. If missing, run dp1 → dp2 → dp3_return_labels
+## 1. Needs Gold (fact_order_lines_dp2 + labels_order_line_return_dp3) in the catalog. If missing, run dp1 → dp2 → dp3_return_labels
 ##    (docs/data-platform/pipeline_orchestration.md).
 
 ## 2. kind cluster + Redis, attached to the Compose network

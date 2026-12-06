@@ -64,7 +64,7 @@ from Kafka and writes them into `bronze.raw_walmart_cdc_v2`. The validator check
 ![DataHub Quality raw_walmart_cdc_v2: assertion dp1_cdc.validate_walmart_cdc with a green check](../evidence/aws/datahub/dp1-cdc-validation.png)
 
 [Label DAG](../../dags/dp3_return_labels.py), run `manual__2026-10-28T16:18:15.667507+00:00`:
-task `build_and_validate_return_labels` joins Gold with the answers produced by the generator and writes `gold.fact_return_labels_dp3`
+task `build_and_validate_return_labels` joins Gold with the answers produced by the generator and writes `gold.labels_order_line_return_dp3` (named `fact_return_labels_dp3` at the time of this run and in the screenshot below)
 with 179,436,428 rows; per the manifest, 0 duplicate rows and 0 invalid rows. Labels are kept in a separate table, apart from the features,
 to avoid leakage (the model accidentally seeing the answer during training).
 

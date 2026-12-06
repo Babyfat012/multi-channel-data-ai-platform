@@ -1,6 +1,6 @@
 """Gold → Parquet of daily SKU feature snapshots, the offline store for Feast.
 
-Reads `fact_order_lines_dp2` + `fact_return_labels_dp3` (five Channels), computes the 90-day return rate
+Reads `fact_order_lines_dp2` + `labels_order_line_return_dp3` (five Channels), computes the 90-day return rate
 at each 00:00 UTC only from labels known at snapshot time, then overwrites the Parquet directory (`s3a://`: local
 MinIO, real S3 via IAM role on AWS). The Feast key is plain `seller_sku`.
 """
@@ -24,7 +24,7 @@ def main(argv=None):
         "--output", required=True, help="e.g. s3a://platform/feature-store/sku_daily"
     )
     parser.add_argument("--fact-table", default="fact_order_lines_dp2")
-    parser.add_argument("--labels-table", default="fact_return_labels_dp3")
+    parser.add_argument("--labels-table", default="labels_order_line_return_dp3")
     args = parser.parse_args(argv)
     spark = build_spark("export-sku-daily-features", shuffle_partitions=64)
     try:

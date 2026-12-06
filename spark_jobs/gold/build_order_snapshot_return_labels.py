@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     """Join source labels to Gold rows of all five Channels and validate per Channel."""
     parser = argparse.ArgumentParser(description="Return label bridge for the five Channels")
     parser.add_argument("--fact-table", default="fact_order_lines_dp2")
-    parser.add_argument("--table", default="fact_return_labels_dp3")
+    parser.add_argument("--table", default="labels_order_line_return_dp3")
     parser.add_argument("--ground-truth", default="/data/ground-truth")
     parser.add_argument("--keys-path", default="/data/ground-truth-bridge/walmart-keys.parquet")
     parser.add_argument("--run-id", required=True)

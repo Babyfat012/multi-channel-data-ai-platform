@@ -18,7 +18,7 @@ SILVER = {c: f"lakehouse.silver.stg_{c}_order_lines_dp2" for c in CHANNELS}
 FACT = "lakehouse.gold.fact_order_lines_dp2"
 DIM = "lakehouse.gold.dim_amazon_order_dp2"
 FEATURE = "lakehouse.gold.feat_order_line_return_dp3"
-LABELS = "lakehouse.gold.fact_return_labels_dp3"
+LABELS = "lakehouse.gold.labels_order_line_return_dp3"
 # Flink (lakehouse-bronze-streams) writes walmart_order_changes (with source_epoch); dp_nightly gates on it.
 CDC = "lakehouse.bronze.walmart_order_changes"
 # DP4: 30 days of five-Channel Gold on EC2 PostgreSQL (warehouse serving per-SKU lookups, indexed).

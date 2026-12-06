@@ -27,7 +27,7 @@ def main(argv=None):
         "--output", required=True, help="e.g. s3a://platform/feature-store/sku_return_24h/backfill"
     )
     parser.add_argument("--fact-table", default="fact_order_lines_dp2")
-    parser.add_argument("--labels-table", default="fact_return_labels_dp3")
+    parser.add_argument("--labels-table", default="labels_order_line_return_dp3")
     args = parser.parse_args(argv)
     spark = build_spark("backfill-sku-return-24h", shuffle_partitions=64)
     # Same Parquet types as the Flink parts (timestamp[us, UTC]); Spark's default INT96 would not merge with them.

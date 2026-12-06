@@ -22,7 +22,7 @@ BASE_URL = "http://127.0.0.1:9002"
 DATASETS = {
     "dp1": "lakehouse.bronze.raw_amazon_orders_dp1",
     "dp2": "lakehouse.gold.fact_order_lines_dp2",
-    "dp3": "lakehouse.gold.fact_return_labels_dp3",
+    "dp3": "lakehouse.gold.labels_order_line_return_dp3",
 }
 PROFILES = {
     "local": (DATASETS, OUTPUT),

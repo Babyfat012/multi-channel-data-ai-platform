@@ -1,7 +1,7 @@
 """Gold → Parquet training set: labeled Order Lines (known before the cutoff) + attributes at Order time.
 
 This is the "entity dataframe" for Feast: KFP adds SKU features with a PIT join at `event_timestamp`
-(= Order time). Labels come from `fact_return_labels_dp3` (five Channels); only labels with
+(= Order time). Labels come from `labels_order_line_return_dp3` (five Channels); only labels with
 `label_available_at <= cutoff` are kept. No columns known after the Order is placed, to avoid leakage. Samples
 `--sample-per-mille` by `order_line_key` hash: reruns give the same set, spread evenly over time.
 """
@@ -25,7 +25,7 @@ def main(argv=None):
     )
     parser.add_argument("--cutoff", required=True)
     parser.add_argument("--fact-table", default="fact_order_lines_dp2")
-    parser.add_argument("--labels-table", default="fact_return_labels_dp3")
+    parser.add_argument("--labels-table", default="labels_order_line_return_dp3")
     # 10‰ = 1%: five Channels ~ hundreds of millions of labeled lines, the training pod on EKS has only ~8 GB RAM.
     parser.add_argument("--sample-per-mille", type=int, default=10)
     args = parser.parse_args(argv)

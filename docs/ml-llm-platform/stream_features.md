@@ -165,7 +165,7 @@ so that model does not use this feature yet.
 The diagram below goes through 5 steps, numbered ① to ⑤ (`⋈` is a join of two tables):
 
 ```text
-Trino (EC2) ──① Gold: fact_return_labels_dp3 ⋈ fact_order_lines_dp2, label=1, 3 days before 2026-06-30
+Trino (EC2) ──① Gold: labels_order_line_return_dp3 ⋈ fact_order_lines_dp2, label=1, 3 days before 2026-06-30
    │            trino/queries/ml/return_events_replay.sql → ~/return_events.jsonl (401,129 rows)
    ▼
 replay_return_events.py ──② Kafka order_snapshots.return_events (3 partitions, total offset 401,129)

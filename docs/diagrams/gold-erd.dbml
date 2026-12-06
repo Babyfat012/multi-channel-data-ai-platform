@@ -1,25 +1,15 @@
-// Quan hệ dim–fact của zone Gold (catalog lakehouse, schema gold).
-// Dán vào https://dbdiagram.io để vẽ. Iceberg không có foreign key cưỡng chế:
-// các Ref dưới đây là quan hệ logic, được kiểm trong validate_amazon_order_dim,
-// validate_return_features và build_return_labels của DP2/DP3.
+// Gold zone (catalog lakehouse, schema gold). Paste into https://dbdiagram.io to draw.
+// Iceberg has no enforced foreign keys: the Refs below are logical relationships,
+// checked by validate_amazon_order_dim (DP2), validate_return_features and
+// build_and_validate_return_labels (DP3).
+//
+// Prefixes: fact_ = transactions, dim_ = entities, feat_/labels_ = ML tables (not star schema).
+// Star schema: one fact, one dim. The ML tables hang off the fact by order_line_key;
+// there is no fact-to-fact join.
 
-Table dim_amazon_order_dp2 {
-  order_version_key varchar [pk, note: 'hash(order_id, valid_from_ts)']
-  order_id varchar
-  valid_from_ts timestamp
-  valid_to_ts timestamp
-  is_current boolean
-  order_status varchar
-  channel_status varchar
-  first_observed_export_date date
-  source_bronze_table varchar
-  dim_created_at timestamp
-  run_id varchar
-}
-
-Table fact_order_lines_dp2 {
+Table fact_order_lines_dp2 [headercolor: #1E69FD] {
   order_line_key varchar [pk]
-  amazon_order_version_key varchar [note: 'chỉ Amazon có giá trị; 4 Channel khác NULL']
+  amazon_order_version_key varchar [note: 'Amazon only; NULL for the other four Channels']
   channel varchar
   channel_order_id varchar
   channel_line_id varchar
@@ -31,19 +21,36 @@ Table fact_order_lines_dp2 {
   source_silver_table varchar
   gold_created_at timestamp
   run_id varchar
+  Note: 'Fact: one row per Order Line, all five Channels'
 }
 
-Table feat_order_line_return_dp3 {
+Table dim_amazon_order_dp2 [headercolor: #24BAB1] {
+  order_version_key varchar [pk, note: 'hash(order_id, valid_from_ts)']
+  order_id varchar
+  valid_from_ts timestamp
+  valid_to_ts timestamp
+  is_current boolean
+  order_status varchar
+  channel_status varchar
+  first_observed_export_date date
+  source_bronze_table varchar
+  dim_created_at timestamp
+  run_id varchar
+  Note: 'Dim (SCD2): one row per status version of an Amazon Order'
+}
+
+Table feat_order_line_return_dp3 [headercolor: #8E44AD] {
   order_line_key varchar [pk]
-  event_timestamp timestamp [note: 'thời điểm đặt Order, mốc point-in-time']
-  created timestamp [note: 'lúc job ghi']
+  event_timestamp timestamp [note: 'Order time, point-in-time anchor']
+  created timestamp [note: 'when the job wrote the row']
   channel varchar
   seller_sku varchar
   quantity int
   run_id varchar
+  Note: 'ML features known at Order time'
 }
 
-Table fact_return_labels_dp3 {
+Table labels_order_line_return_dp3 [headercolor: #EB801B] {
   order_line_key varchar [pk]
   channel varchar
   order_line_id varchar
@@ -52,20 +59,19 @@ Table fact_return_labels_dp3 {
   label_available_at timestamp
   created_at timestamp
   run_id varchar
+  Note: 'ML return labels, all five Channels; kept apart from features to avoid leakage'
 }
 
-Table fact_walmart_return_labels_dp3 {
-  order_line_key varchar [pk]
-  channel varchar
-  order_line_id varchar
-  label int
-  delivered_at timestamp
-  label_available_at timestamp
-  created_at timestamp
-  run_id varchar
+TableGroup star_schema {
+  fact_order_lines_dp2
+  dim_amazon_order_dp2
+}
+
+TableGroup ml {
+  feat_order_line_return_dp3
+  labels_order_line_return_dp3
 }
 
 Ref: fact_order_lines_dp2.amazon_order_version_key > dim_amazon_order_dp2.order_version_key
 Ref: feat_order_line_return_dp3.order_line_key - fact_order_lines_dp2.order_line_key
-Ref: fact_return_labels_dp3.order_line_key - fact_order_lines_dp2.order_line_key
-Ref: fact_walmart_return_labels_dp3.order_line_key - fact_order_lines_dp2.order_line_key
+Ref: labels_order_line_return_dp3.order_line_key - fact_order_lines_dp2.order_line_key

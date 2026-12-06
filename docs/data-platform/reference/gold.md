@@ -116,7 +116,7 @@ rerun if the source or seed changes:
 
 DAG `dp3_walmart_labels`, run `manual__2026-10-14T04:15:18+00:00`, wrote the table
 `lakehouse.gold.fact_walmart_return_labels_dp3` with **1,319,345** labeled Walmart
-Order Lines. The task log records `duplicate=0`, `invalid=0`. This is a separate label table
+Order Lines. This Walmart-only table is legacy: no job writes it any more; labels for all five Channels now live in `labels_order_line_return_dp3`. The task log records `duplicate=0`, `invalid=0`. This is a separate label table
 for training and evaluation and must not be joined into the features at prediction
 time. The mapping has 15.56 million rows for the whole ground truth, while Walmart Gold
 in this run has only 1.88 million Order Lines; so having fewer labeled rows than the

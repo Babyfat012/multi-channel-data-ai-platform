@@ -19,13 +19,18 @@ A table's name tells its role:
 |---|---|
 | `raw_` | raw payload from the source |
 | `stg_` | normalized and deduplicated data |
-| `fact_` | Order Lines or Return labels |
-| `dim_` | the SCD2 versions of an entity |
-| `feat_` | features at the time the Order was placed |
+| `fact_` | transactions: Order Lines |
+| `dim_` | entities, here the SCD2 versions of an Amazon Order |
+| `obt_` | one big flat table for a single use; outside the star schema, none exists yet |
+| `feat_` | ML features at the time the Order was placed (our own prefix, not star schema) |
+| `labels_` | ML Return labels (our own prefix, not star schema) |
+
+Gold has no fact-to-fact join: the star schema is `fact_order_lines_dp2` plus `dim_amazon_order_dp2`;
+the feature and label tables join the fact on `order_line_key`, but they are ML tables, not facts.
 
 SCD2 (Slowly Changing Dimension type 2) is a way of storing history: every time the status changes, a new version row is added with its own validity interval, instead of overwriting.
 
-On AWS, the label table for all five Channels is `gold.fact_return_labels_dp3`. It differs from the Walmart-only bridge table in the local diagram in the reference section below.
+On AWS, the label table for all five Channels is `gold.labels_order_line_return_dp3` (named `fact_return_labels_dp3` before the rename; the AWS screenshots on this page show the old name). It replaces the Walmart-only legacy table `fact_walmart_return_labels_dp3` in the local diagram in the reference section below.
 Code that builds the relationships: [SCD2](../../spark_jobs/gold/build_amazon_order_status_scd2.py),
 [fact](../../spark_jobs/gold/build_order_snapshot_lines.py), [feature](../../spark_jobs/gold/build_order_snapshot_return_features.py),
 [labels](../../spark_jobs/gold/build_order_snapshot_return_labels.py).
@@ -43,7 +48,7 @@ The actual table list on AWS, read through Trino on EC2. Catalog `lakehouse` hol
 - **Gold**:
   - `dim_amazon_order_dp2`: SCD2 of the Amazon order status.
   - `fact_order_lines_dp2`: Order Lines of all five Channels.
-  - `fact_return_labels_dp3` and `fact_walmart_return_labels_dp3`: Return labels.
+  - `labels_order_line_return_dp3`: Return labels of all five Channels. The screenshot shows it under its old name `fact_return_labels_dp3`, next to the legacy `fact_walmart_return_labels_dp3`.
   - `feat_order_line_return_dp3`: features.
 - Schema `runtime_smoke` holds a test table created by Ansible when checking whether Lakekeeper can write. It is not part of the pipeline.
 
@@ -59,7 +64,7 @@ The connecting lines below are therefore logical relationships. Each line has a 
 
 dbdiagram version: [`gold-erd.dbml`](../diagrams/gold-erd.dbml) (paste into dbdiagram.io to view).
 
-![dbdiagram.io: dim_amazon_order_dp2 joins fact_order_lines_dp2 on order_version_key; feat_order_line_return_dp3, fact_return_labels_dp3 and fact_walmart_return_labels_dp3 join fact on order_line_key](../images/schema/gold-erd-dbdiagram.png)
+![dbdiagram.io: fact_order_lines_dp2 joins dim_amazon_order_dp2 on order_version_key; feat_order_line_return_dp3 and labels_order_line_return_dp3 join the fact on order_line_key](../images/schema/gold-erd-dbdiagram.svg)
 
 Diagram drawn from [`gold-erd.dbml`](../diagrams/gold-erd.dbml) with dbdiagram.io (the Gold schema that ran on AWS, not a DBeaver screenshot).
 
@@ -67,7 +72,8 @@ Diagram drawn from [`gold-erd.dbml`](../diagrams/gold-erd.dbml) with dbdiagram.i
 
 **Status:** done. There is a DBeaver ER Diagram screenshot with connecting lines on AWS, along with the DBML file and the dbdiagram image.
 The screenshot was taken from Trino 483 on EC2, through the tunnel `localhost:8083`, catalog `lakehouse`, schema `gold`.
-The diagram has five tables; all four relationships connect to the central table `fact_order_lines_dp2`:
+The diagram has five tables; all four relationships connect to the central table `fact_order_lines_dp2`.
+It was captured before the rename, so it shows `fact_return_labels_dp3` (now `labels_order_line_return_dp3`) and the legacy `fact_walmart_return_labels_dp3`:
 
 ![DBeaver ER Diagram of schema gold on AWS: fact_order_lines_dp2 in the middle, connected to dim_amazon_order_dp2, fact_return_labels_dp3, fact_walmart_return_labels_dp3 and feat_order_line_return_dp3](../images/schema/gold-erd-dbeaver-aws.png)
 
@@ -109,6 +115,18 @@ When recapturing, the AWS connection name, both table names, the key columns and
 Save the screenshot at `docs/images/schema/dbeaver-erd-dim-fact-aws-YYYYMMDD.png`, embed it right in this section and
 note that the connecting line is a logical relationship declared in DBeaver. The evidence is only considered complete once that screenshot exists.
 Local screenshots in the reference section below keep their local label.
+
+### Why `dim_amazon_order_dp2` is a dimension
+
+An Order is often modeled as a fact, so this needs a reason:
+- The table has no measures (no quantity, no amount), only descriptive attributes (`order_status`, `channel_status`) used to filter or group the fact.
+- Each row is a validity interval (`valid_from_ts` to `valid_to_ts`), not an event at a point in time: the shape of an SCD Type 2 dimension.
+- The fact points to it through the surrogate key `amazon_order_version_key`, the usual fact-to-dim relationship.
+- Naming it `fact_` would turn the join from `fact_order_lines_dp2` into a fact-to-fact join.
+
+The trade-off: it is not a small, slowly changing dimension like customer or product. It grows with Orders
+(5,779,561 versions), what Kimball calls a rapidly changing dimension. The current status alone is already
+on the fact as `order_status`; the dimension adds the status history.
 
 **Main columns of SCD2 and features:**
 - SCD2: each status version of an `order_id` has `valid_from_ts` (start of validity), `valid_to_ts` (end of validity) and `is_current` (whether it is the current version).
@@ -152,7 +170,7 @@ flowchart LR
     f[fact_order_lines_dp2]
     d[dim_amazon_order_dp2]
     feat[feat_order_line_return_dp3]
-    label[fact_walmart_return_labels_dp3]
+    label[fact_walmart_return_labels_dp3 — legacy]
   end
   ba --> sa --> f
   bw --> sw --> f
@@ -172,7 +190,7 @@ flowchart LR
 | Gold | `fact_order_lines_dp2` | One Order Line across the five Channels; key `order_line_key` |
 | Gold | `dim_amazon_order_dp2` | One status version per Amazon Order seen in Bronze; key `spark_jobs.lib.order_version_key` |
 | Gold | `feat_order_line_return_dp3` | Features at Order time; key `order_line_key`, with `event_timestamp` and `created` |
-| Gold | `fact_walmart_return_labels_dp3` | Separate Walmart labels, joined by Order Line once enough time has passed for the answer to be known |
+| Gold | `fact_walmart_return_labels_dp3` | Legacy, Walmart-only labels; replaced by `labels_order_line_return_dp3` for all five Channels |
 
 ## DBeaver screenshots connected to Trino (runtime)
 
@@ -208,11 +226,12 @@ with `DESCRIBE` after the DP3 run.
 |---|---|---|
 | Bronze, keeps the original and provenance | `raw_` | `raw_amazon_orders_dp1` |
 | Silver, normalized and deduplicated | `stg_` | `stg_amazon_order_lines_dp2` |
-| Gold, dimension versions | `dim_` | `dim_amazon_order_dp2` |
-| Gold, events or labels | `fact_` | `fact_order_lines_dp2`, `fact_walmart_return_labels_dp3` |
-| Gold, offline features | `feat_` | `feat_order_line_return_dp3` |
+| Gold, entities (SCD2 versions) | `dim_` | `dim_amazon_order_dp2` |
+| Gold, transactions | `fact_` | `fact_order_lines_dp2` |
+| Gold, ML offline features (own prefix) | `feat_` | `feat_order_line_return_dp3` |
+| Gold, ML labels (own prefix) | `labels_` | `labels_order_line_return_dp3` (legacy local table: `fact_walmart_return_labels_dp3`) |
 
-`obt_` is reserved for single-purpose flat tables; there is no such table yet
+`obt_` is reserved for single-purpose flat tables outside the star schema; there is no such table yet
 in the recorded runs. The suffixes `_dp1`, `_dp2`, `_dp3` distinguish Airflow evidence
 tables from benchmark/smoke tables. The catalog is `lakehouse`, the namespaces
 are `bronze`, `silver`, `gold`; business concepts are in the
